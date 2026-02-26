@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*.pyo
+data/
+bot/log.txt
+.idea/
+.env
