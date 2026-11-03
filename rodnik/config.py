@@ -23,6 +23,11 @@ class Settings(BaseSettings):
     # адрес WebApp, например https://your-app.amvera.io/webapp/
     WEBAPP_URL: str = ""
 
+    # веб-админка /admin, подключается только если заданы все три
+    ADMIN_PANEL_USER: str = ""
+    ADMIN_PANEL_PASSWORD: str = ""
+    ADMIN_PANEL_SECRET: str = ""
+
     FORMAT_LOG: str = "{time:YYYY-MM-DD at HH:mm:ss} | {level} | {message}"
     LOG_ROTATION: str = "10 MB"
 
