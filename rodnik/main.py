@@ -1,4 +1,5 @@
-"""Запуск всего в одном процессе: миграции, Telegram, MAX, WebApp с админкой, уведомления."""
+"""Запуск всего в одном процессе: миграции, Telegram, MAX, WebApp с админкой, уведомления,
+выгрузка в Google Таблицу."""
 
 import asyncio
 import os
@@ -25,6 +26,7 @@ from rodnik.config import ROOT, Settings
 from rodnik.core import delivery
 from rodnik.core.db import make_session_maker
 from rodnik.core.models import Channel
+from rodnik.sheets import sync as sheets_sync
 
 INITIAL_REVISION = "a1b2c3d4e5f6"
 
@@ -83,6 +85,10 @@ async def main(settings: Settings) -> None:
         tasks.append(run_max(settings, session_maker, max_client))
     else:
         logger.warning("MAX-бот не запущен: задайте MAX_BOT_TOKEN")
+
+    sheets_task = sheets_sync.make_task(settings, session_maker)
+    if sheets_task is not None:
+        tasks.append(sheets_task)
 
     tasks.append(delivery.run_forever(session_maker, messengers))
     try:

@@ -152,3 +152,22 @@ async def test_offline_account_can_register_without_messenger(session, event):
     assert account.first_name == "Ирина"
     assert await registrations.set_status(session, reg.id, RegistrationStatus.CONFIRMED)
     assert await deliveries(session) == []
+
+
+async def test_list_all_skips_cancelled_and_keeps_order(session, account, event):
+    other = await events.create(session, "Осенняя смена")
+    first = await registrations.register(
+        session, account.id, event.id, participant_name="Оля", **FORM
+    )
+    cancelled = await registrations.register(
+        session, account.id, other.id, participant_name="Маша", **FORM
+    )
+    last = await registrations.register(
+        session, account.id, other.id, participant_name="Даша", **FORM
+    )
+    await registrations.cancel_own(session, account.id, cancelled.id)
+
+    regs = await registrations.list_all(session)
+
+    assert [r.id for r in regs] == [first.id, last.id]
+    assert regs[1].event.title == "Осенняя смена"

@@ -28,6 +28,12 @@ class Settings(BaseSettings):
     ADMIN_PANEL_PASSWORD: str = ""
     ADMIN_PANEL_SECRET: str = ""
 
+    # выгрузка в Google Таблицу, запускается только если заданы ключ и id таблицы.
+    # Ключ сервисного аккаунта: JSON целиком или путь к файлу
+    GOOGLE_SERVICE_ACCOUNT_JSON: str = ""
+    GOOGLE_SHEET_ID: str = ""
+    GOOGLE_SYNC_MINUTES: float = 10
+
     FORMAT_LOG: str = "{time:YYYY-MM-DD at HH:mm:ss} | {level} | {message}"
     LOG_ROTATION: str = "10 MB"
 

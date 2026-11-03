@@ -213,6 +213,17 @@ async def list_for_event(session: AsyncSession, event_id: int) -> list[Registrat
     return list(result)
 
 
+async def list_all(session: AsyncSession) -> list[Registration]:
+    """Все неотмененные записи на все события, по дате записи. Для отчетов."""
+    result = await session.scalars(
+        select(Registration)
+        .options(*_WITH_DETAILS)
+        .where(Registration.status != RegistrationStatus.CANCELLED)
+        .order_by(Registration.created_at, Registration.id)
+    )
+    return list(result)
+
+
 async def set_status(
     session: AsyncSession, reg_id: int, status: RegistrationStatus
 ) -> Registration | None:
