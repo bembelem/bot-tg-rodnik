@@ -174,6 +174,16 @@ async def cancel_own(session: AsyncSession, account_id: int, reg_id: int) -> boo
     return True
 
 
+async def delete(session: AsyncSession, reg_id: int) -> bool:
+    """Удаляет запись (действие админа). Место освобождается, заявителю ничего не уходит."""
+    reg = await session.get(Registration, reg_id)
+    if reg is None:
+        return False
+    await session.delete(reg)
+    await session.flush()
+    return True
+
+
 async def get_full(session: AsyncSession, reg_id: int) -> Registration | None:
     """Для админки: запись с событием, ребенком и родителем."""
     return await session.scalar(

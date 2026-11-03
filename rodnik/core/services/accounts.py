@@ -39,6 +39,20 @@ async def get_or_create(
     return account, True
 
 
+async def create_offline(
+    session: AsyncSession,
+    *,
+    first_name: str,
+    last_name: str | None = None,
+    phone: str | None = None,
+) -> Account:
+    """Заявитель без мессенджера, например записался по телефону. Уведомления ему не уходят."""
+    account = Account(first_name=first_name.strip(), last_name=last_name, phone=phone)
+    session.add(account)
+    await session.flush()
+    return account
+
+
 async def identities_of(session: AsyncSession, account_id: int) -> list[Identity]:
     result = await session.scalars(select(Identity).where(Identity.account_id == account_id))
     return list(result)

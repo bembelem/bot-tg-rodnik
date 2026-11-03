@@ -129,3 +129,25 @@ async def test_delete_event_with_registrations(session, account, event):
 
     assert await events.delete(session, event.id)
     assert await registrations.list_for_account(session, account.id) == []
+
+
+async def test_delete_registration_frees_slot(session, account, event):
+    first = await registrations.register(
+        session, account.id, event.id, participant_name="Оля", **FORM
+    )
+    await registrations.register(session, account.id, event.id, participant_name="Маша", **FORM)
+
+    assert await registrations.delete(session, first.id)
+    assert not await registrations.delete(session, first.id)
+    await registrations.register(session, account.id, event.id, participant_name="Даша", **FORM)
+
+
+async def test_offline_account_can_register_without_messenger(session, event):
+    account = await accounts.create_offline(session, first_name=" Ирина ", phone="+79001112233")
+    reg = await registrations.register(
+        session, account.id, event.id, participant_name="Оля", **FORM
+    )
+
+    assert account.first_name == "Ирина"
+    assert await registrations.set_status(session, reg.id, RegistrationStatus.CONFIRMED)
+    assert await deliveries(session) == []
