@@ -38,10 +38,11 @@ async def test_can_register_several_other_participants(session, account, event):
     await registrations.register(session, account.id, event.id, participant_name="Оля", **FORM)
     await registrations.register(session, account.id, event.id, participant_name="Маша", **FORM)
 
-    with pytest.raises(RegistrationError):
+    with pytest.raises(RegistrationError) as err:
         await registrations.register(
             session, account.id, event.id, participant_name=" оля ", **FORM
         )
+    assert err.value.reason == RegisterError.ALREADY_REGISTERED
 
 
 async def test_no_slots(session, account, event):
