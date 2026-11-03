@@ -35,6 +35,8 @@ rodnik/
     telegram/         aiogram: экраны, клавиатуры, FSM (задача 01)
     max/              MAX Bot API (задача 02)
   api/                FastAPI для WebApp (задача 03)
+  admin/              веб-админка на SQLAdmin, /admin (задача 04)
+  sheets/             выгрузка в Google Таблицу (задача 05)
   config.py           настройки из .env
   main.py             запуск всего в одном процессе (задача 01)
 migrations/           Alembic
@@ -45,7 +47,8 @@ docs/                 спека, задачи, заметки по MAX API
 
 ## Правила
 
-- `rodnik.core` не импортирует адаптеры, API, aiogram и fastapi. Проверяет `lint-imports`.
+- `rodnik.core` не импортирует адаптеры, API, админку, aiogram, fastapi и sqladmin. Проверяет `lint-imports`.
+- Веб-админка меняет данные с последствиями (статус, новая запись, удаление) только через `rodnik.core.services`, как и бот.
 - Адаптер отвечает только за экраны, клавиатуры и FSM. Проверки и изменения данных делаются через `rodnik.core.services`. Если адаптеру нужна новая операция, она добавляется в core с тестом.
 - Родитель определяется по `Identity(channel, external_id)`, а не по telegram_id. Получать его так: `parents.get_or_create(session, channel, external_id, ...)`.
 - Любое сообщение пользователю, кроме прямого ответа на его действие, идет через `core.services.notifications` (очередь deliveries). Прямой `bot.send_message` для уведомлений запрещен.

@@ -50,4 +50,4 @@ include_external_packages = true
 name = "core не зависит от мессенджеров и веба"
 type = "forbidden"
 source_modules = ["rodnik.core"]
-forbidden_modules = ["rodnik.adapters", "rodnik.api", "aiogram", "fastapi"]
+forbidden_modules = ["rodnik.adapters", "rodnik.api", "rodnik.admin", "aiogram", "fastapi"]
