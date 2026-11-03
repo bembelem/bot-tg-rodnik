@@ -3,7 +3,7 @@ from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from rodnik.core.models import Channel
-from rodnik.core.services.parents import Recipient
+from rodnik.core.services.accounts import Recipient
 
 ROOT = Path(__file__).resolve().parent.parent
 

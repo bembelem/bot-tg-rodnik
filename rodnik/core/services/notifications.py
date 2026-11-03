@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from rodnik.core.models import Delivery, Identity
-from rodnik.core.services.parents import Recipient
+from rodnik.core.services.accounts import Recipient
 
 
 def _enqueue(session: AsyncSession, recipients: Collection[Recipient], text: str) -> int:
@@ -15,10 +15,10 @@ def _enqueue(session: AsyncSession, recipients: Collection[Recipient], text: str
     return len(recipients)
 
 
-async def to_parent(session: AsyncSession, parent_id: int, text: str) -> int:
+async def to_account(session: AsyncSession, account_id: int, text: str) -> int:
     """Во все мессенджеры родителя. Возвращает число поставленных в очередь сообщений."""
     rows = await session.execute(
-        select(Identity.channel, Identity.external_id).where(Identity.parent_id == parent_id)
+        select(Identity.channel, Identity.external_id).where(Identity.account_id == account_id)
     )
     count = _enqueue(session, [tuple(r) for r in rows], text)
     await session.flush()
@@ -29,15 +29,15 @@ async def to_admins(session: AsyncSession, admins: Collection[Recipient], text: 
     """Админам из настроек и во все привязанные к ним мессенджеры."""
     recipients = set(admins)
     for channel, external_id in admins:
-        parent_id = await session.scalar(
-            select(Identity.parent_id).where(
+        account_id = await session.scalar(
+            select(Identity.account_id).where(
                 Identity.channel == channel, Identity.external_id == external_id
             )
         )
-        if parent_id is not None:
+        if account_id is not None:
             rows = await session.execute(
                 select(Identity.channel, Identity.external_id).where(
-                    Identity.parent_id == parent_id
+                    Identity.account_id == account_id
                 )
             )
             recipients.update(tuple(r) for r in rows)

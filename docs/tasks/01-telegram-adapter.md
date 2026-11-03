@@ -6,10 +6,11 @@
 ## Что сделать
 
 - Перенести `bot/user`, `bot/admin` в `rodnik/adapters/telegram/`, `bot/dao` и `bot/config.py` удалить. Экраны и клавиатуры сохранить (карта в `docs/bot-flow.md`).
-- Все обращения к БД через `rodnik.core.services`. Родитель: `parents.get_or_create(session, Channel.TELEGRAM, str(user.id), ...)`.
-- Админ: `parents.is_admin(session, parent.id, settings.admins)` вместо `F.from_user.id.in_(ADMIN_IDS)`.
-- Запись: `registrations.register(..., admins=settings.admins)`, ошибки `RegistrationError` показать понятным текстом. Прямую отправку админам убрать.
-- Смена статуса: `registrations.set_status`, прямую отправку родителю убрать.
+- Все обращения к БД через `rodnik.core.services`. Родитель: `accounts.get_or_create(session, Channel.TELEGRAM, str(user.id), ...)`.
+- Админ: `accounts.is_admin(session, account.id, settings.admins)` вместо `F.from_user.id.in_(ADMIN_IDS)`.
+- Заявка по сценариям 6 и 14 из `docs/spec.md`: «Кого записываете?», участник, возраст, город, впервые (кнопки), ответственный взрослый (для родителя подставить из профиля и спросить «Верно?»), согласие кнопкой. Затем `registrations.register(..., admins=settings.admins)`, ошибки `RegistrationError` показать понятным текстом. Прямую отправку админам убрать.
+- После заявки: что дальше (новичкам собеседование, бывалым анкета и взнос), кнопки «Записать еще одного» и «Есть вопросы».
+- Смена статуса: `registrations.set_status`, прямую отправку заявителю убрать.
 - Рассылка: `notifications.broadcast(session, message.text)`, простой текст.
 - Профиль: привязанные мессенджеры и кнопка «Привязать другой мессенджер» (`linking.create_code`). Команда `/link КОД` (`linking.redeem_code`).
 - «О лагере» и ответы на частые вопросы (смены, цены, что входит, как записаться, контакты) по `docs/camp-info.md`. Тексты положить в `rodnik/core/texts.py`, чтобы MAX показывал то же самое.

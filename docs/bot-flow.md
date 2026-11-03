@@ -82,9 +82,9 @@ flowchart TD
 
 - Анкета написана для родителя: «Вы записали ребенка», «пригласим вас с ребенком на собеседование», «Записать еще одного ребенка».
 - Но аккаунт и родитель в ней не связаны: ФИО и телефон родителя спрашиваются в каждой анкете. Поэтому технически ее может заполнить и сам ребенок, и бабушка. Бот принимает заявку, оформление все равно идет после звонка или собеседования.
-- В новом боте это решение не принято (см. открытый вопрос в `docs/spec.md`, сценарий 6).
+- Решение для нового бота (сценарий 6 в `docs/spec.md`): заявку может подать кто угодно, в том числе сам подросток, но контакт ответственного взрослого и согласие обязательны. Заявку не от родителя админ подтверждает только после звонка взрослому.
 
-## 2. Новый бот: экраны родителя
+## 2. Новый бот: экраны заявителя
 
 Callback-данные из `bot/user/kbs.py`, в задаче 01 они переедут в `rodnik/adapters/telegram/`. В MAX экраны те же по смыслу.
 
@@ -188,8 +188,9 @@ sequenceDiagram
     participant D as core.delivery
     actor Adm as Админ (Telegram и MAX)
 
-    P->>A: Записаться, ребенок Петя
-    A->>C: registrations.register(admins)
+    P->>A: Кого записываете, участник, анкета, взрослый, согласие
+    A->>C: registrations.register(guardian, submitted_by, consent, admins)
+    C->>C: проверки: согласие, взрослый, телефон, возраст
     C->>DB: проверки: событие, владелец, дубль, места
     C->>DB: insert registration
     C->>DB: deliveries для каждого аккаунта админа
@@ -199,7 +200,7 @@ sequenceDiagram
         D->>Adm: send_text в Telegram и в MAX отдельно
     end
     Adm->>C: set_status(confirmed)
-    C->>DB: deliveries для всех аккаунтов родителя
+    C->>DB: deliveries для всех мессенджеров заявителя
     D->>P: Ваша запись подтверждена (и в Telegram, если привязан)
 ```
 
@@ -207,17 +208,17 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    actor U as Родитель
+    actor U as Заявитель
     participant TG as Telegram
     participant MX as MAX
     participant L as core.linking
 
     U->>TG: Профиль, Привязать другой мессенджер
-    TG->>L: create_code(parent)
+    TG->>L: create_code(account)
     L-->>TG: A1B2C3, действует 10 минут
     U->>MX: /link A1B2C3
     MX->>L: redeem_code(MAX, user_id)
-    alt в MAX родителя еще не было
+    alt в MAX заявителя еще не было
         L-->>MX: LINKED, новый аккаунт привязан
     else в MAX уже был свой профиль
         L->>L: перенос детей и записей, старый профиль удален
@@ -231,7 +232,7 @@ sequenceDiagram
 
 ```mermaid
 classDiagram
-    class Parent {
+    class Account {
         username
         first_name
         last_name
@@ -258,6 +259,11 @@ classDiagram
     class Registration {
         status: pending, confirmed, waitlist, cancelled
         participant_name
+        guardian_name, guardian_phone
+        submitted_by: guardian, participant, other
+        consent_at
+        age_at_start, city, first_time
+        paid, admin_comment
         comment
     }
     class LinkCode {
@@ -270,10 +276,10 @@ classDiagram
         attempts
         sent_at
     }
-    Parent "1" --> "*" Identity
-    Parent "1" --> "*" Child
-    Parent "1" --> "*" Registration
+    Account "1" --> "*" Identity
+    Account "1" --> "*" Child
+    Account "1" --> "*" Registration
     Child "1" --> "*" Registration
     Event "1" --> "*" Registration
-    Parent "1" --> "*" LinkCode
+    Account "1" --> "*" LinkCode
 ```

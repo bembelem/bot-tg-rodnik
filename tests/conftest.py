@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 import rodnik.core.models  # noqa: F401
 from rodnik.core.db import Base
 from rodnik.core.models import Channel
-from rodnik.core.services import events, parents
+from rodnik.core.services import accounts, events
 
 
 @pytest.fixture
@@ -18,8 +18,8 @@ async def session():
 
 
 @pytest.fixture
-async def parent(session):
-    p, _ = await parents.get_or_create(session, Channel.TELEGRAM, "100", first_name="Анна")
+async def account(session):
+    p, _ = await accounts.get_or_create(session, Channel.TELEGRAM, "100", first_name="Анна")
     return p
 
 

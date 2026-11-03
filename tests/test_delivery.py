@@ -2,7 +2,7 @@ from sqlalchemy import select
 
 from rodnik.core.delivery import MAX_ATTEMPTS, deliver_pending
 from rodnik.core.models import Channel, Delivery
-from rodnik.core.services import linking, notifications, parents
+from rodnik.core.services import accounts, linking, notifications
 
 
 class FakeMessenger:
@@ -16,17 +16,17 @@ class FakeMessenger:
         self.sent.append((external_id, text))
 
 
-async def linked_parent(session):
-    parent, _ = await parents.get_or_create(session, Channel.TELEGRAM, "100")
-    code = await linking.create_code(session, parent.id)
+async def linked_account(session):
+    account, _ = await accounts.get_or_create(session, Channel.TELEGRAM, "100")
+    code = await linking.create_code(session, account.id)
     await linking.redeem_code(session, code, Channel.MAX, "900")
-    return parent
+    return account
 
 
 async def test_message_reaches_both_messengers(session):
-    parent = await linked_parent(session)
+    account = await linked_account(session)
     tg, mx = FakeMessenger(), FakeMessenger()
-    await notifications.to_parent(session, parent.id, "привет")
+    await notifications.to_account(session, account.id, "привет")
 
     sent = await deliver_pending(session, {Channel.TELEGRAM: tg, Channel.MAX: mx})
 
@@ -37,9 +37,9 @@ async def test_message_reaches_both_messengers(session):
 
 
 async def test_failed_channel_does_not_duplicate_other(session):
-    parent = await linked_parent(session)
+    account = await linked_account(session)
     tg, mx = FakeMessenger(), FakeMessenger(fail=True)
-    await notifications.to_parent(session, parent.id, "привет")
+    await notifications.to_account(session, account.id, "привет")
 
     await deliver_pending(session, {Channel.TELEGRAM: tg, Channel.MAX: mx})
     mx.fail = False
@@ -50,9 +50,9 @@ async def test_failed_channel_does_not_duplicate_other(session):
 
 
 async def test_gives_up_after_max_attempts(session):
-    parent = await linked_parent(session)
+    account = await linked_account(session)
     mx = FakeMessenger(fail=True)
-    await notifications.to_parent(session, parent.id, "привет")
+    await notifications.to_account(session, account.id, "привет")
 
     for _ in range(MAX_ATTEMPTS + 2):
         await deliver_pending(session, {Channel.MAX: mx})
@@ -63,9 +63,9 @@ async def test_gives_up_after_max_attempts(session):
 
 
 async def test_channel_without_messenger_waits(session):
-    parent = await linked_parent(session)
+    account = await linked_account(session)
     tg = FakeMessenger()
-    await notifications.to_parent(session, parent.id, "привет")
+    await notifications.to_account(session, account.id, "привет")
 
     await deliver_pending(session, {Channel.TELEGRAM: tg})
 
@@ -74,7 +74,7 @@ async def test_channel_without_messenger_waits(session):
 
 
 async def test_broadcast_goes_to_every_account(session):
-    await linked_parent(session)
-    await parents.get_or_create(session, Channel.MAX, "901")
+    await linked_account(session)
+    await accounts.get_or_create(session, Channel.MAX, "901")
 
     assert await notifications.broadcast(session, "новости") == 3

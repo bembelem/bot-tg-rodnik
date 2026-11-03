@@ -32,10 +32,22 @@ class RegistrationStatus(StrEnum):
 ACTIVE_STATUSES = (RegistrationStatus.PENDING, RegistrationStatus.CONFIRMED)
 
 
-class Parent(Base):
-    """Родитель. Может быть привязан к нескольким мессенджерам через Identity."""
+class Submitter(StrEnum):
+    """Кто подал заявку."""
 
-    __tablename__ = "parents"
+    GUARDIAN = "guardian"  # родитель или законный представитель
+    PARTICIPANT = "participant"  # сам участник, например подросток
+    OTHER = "other"  # другой человек: родственник, знакомый
+
+
+class Account(Base):
+    """Заявитель: тот, кто пишет боту. Не обязательно родитель.
+
+    Привязан к мессенджерам через Identity.
+    Контакт ответственного взрослого хранится в каждой записи.
+    """
+
+    __tablename__ = "accounts"
 
     username: Mapped[str | None] = mapped_column(String(64))
     first_name: Mapped[str | None] = mapped_column(String(128))
@@ -43,13 +55,13 @@ class Parent(Base):
     phone: Mapped[str | None] = mapped_column(String(20))
 
     identities: Mapped[list["Identity"]] = relationship(
-        back_populates="parent", cascade="all, delete-orphan"
+        back_populates="account", cascade="all, delete-orphan"
     )
     children: Mapped[list["Child"]] = relationship(
-        back_populates="parent", cascade="all, delete-orphan"
+        back_populates="account", cascade="all, delete-orphan"
     )
     registrations: Mapped[list["Registration"]] = relationship(
-        back_populates="parent", cascade="all, delete-orphan"
+        back_populates="account", cascade="all, delete-orphan"
     )
 
     @property
@@ -64,25 +76,25 @@ class Identity(Base):
     __tablename__ = "identities"
     __table_args__ = (UniqueConstraint("channel", "external_id"),)
 
-    parent_id: Mapped[int] = mapped_column(ForeignKey("parents.id"), index=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
     channel: Mapped[str] = mapped_column(String(16))
     # id пользователя в мессенджере, в личке совпадает с id чата
     external_id: Mapped[str] = mapped_column(String(64))
 
-    parent: Mapped[Parent] = relationship(back_populates="identities")
+    account: Mapped[Account] = relationship(back_populates="identities")
 
 
 class Child(Base):
     __tablename__ = "children"
 
-    parent_id: Mapped[int] = mapped_column(ForeignKey("parents.id"))
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
     first_name: Mapped[str] = mapped_column(String(128))
     last_name: Mapped[str] = mapped_column(String(128))
     birth_date: Mapped[date | None] = mapped_column(Date)
     # аллергии, особенности здоровья
     notes: Mapped[str | None] = mapped_column(Text)
 
-    parent: Mapped[Parent] = relationship(back_populates="children")
+    account: Mapped[Account] = relationship(back_populates="children")
     registrations: Mapped[list["Registration"]] = relationship(
         back_populates="child", cascade="all, delete-orphan"
     )
@@ -133,19 +145,35 @@ class Event(Base):
 
 
 class Registration(Base):
-    """Запись на событие: ребенок из профиля (child_id) или другой участник (participant_name)."""
+    """Заявка на событие: ребенок из профиля (child_id) или другой участник (participant_name)."""
 
     __tablename__ = "registrations"
 
     event_id: Mapped[int] = mapped_column(ForeignKey("events.id"))
-    parent_id: Mapped[int] = mapped_column(ForeignKey("parents.id"))
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
     child_id: Mapped[int | None] = mapped_column(ForeignKey("children.id"))
     participant_name: Mapped[str | None] = mapped_column(String(256))
     status: Mapped[str] = mapped_column(String(32), default=RegistrationStatus.PENDING)
     comment: Mapped[str | None] = mapped_column(Text)
 
+    # ответственный взрослый, обязателен при любом заявителе
+    guardian_name: Mapped[str] = mapped_column(String(256))
+    guardian_phone: Mapped[str] = mapped_column(String(20))
+    submitted_by: Mapped[str] = mapped_column(String(16), default=Submitter.GUARDIAN)
+    # согласие на обработку персональных данных; у заявок до 2026-11 не спрашивалось
+    consent_at: Mapped[datetime | None] = mapped_column(TIMESTAMP)
+
+    # анкета из BotMan
+    age_at_start: Mapped[int | None] = mapped_column(Integer)
+    city: Mapped[str | None] = mapped_column(String(128))
+    first_time: Mapped[bool | None] = mapped_column(Boolean)
+
+    # заполняет админ
+    paid: Mapped[bool] = mapped_column(Boolean, default=False)
+    admin_comment: Mapped[str | None] = mapped_column(Text)
+
     event: Mapped[Event] = relationship(back_populates="registrations")
-    parent: Mapped[Parent] = relationship(back_populates="registrations")
+    account: Mapped[Account] = relationship(back_populates="registrations")
     child: Mapped[Child | None] = relationship(back_populates="registrations")
 
     @property
@@ -161,7 +189,7 @@ class LinkCode(Base):
     __tablename__ = "link_codes"
 
     code: Mapped[str] = mapped_column(String(16), unique=True)
-    parent_id: Mapped[int] = mapped_column(ForeignKey("parents.id"))
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
     expires_at: Mapped[datetime] = mapped_column(TIMESTAMP)
 
 

@@ -27,8 +27,8 @@ uv export --no-dev --no-hashes -o requirements.txt   # после изменен
 ```
 rodnik/
   core/               логика, общая для всех мессенджеров
-    models.py         Parent, Identity, Child, Event, Registration, LinkCode, Delivery
-    services/         parents, linking, children, events, registrations, notifications
+    models.py         Account, Identity, Child, Event, Registration, LinkCode, Delivery
+    services/         accounts, linking, children, events, registrations, notifications
     delivery.py       отправка очереди deliveries через мессенджеры
     texts.py          общие тексты уведомлений
   adapters/
@@ -50,10 +50,11 @@ docs/                 спека, задачи, заметки по MAX API
 - `rodnik.core` не импортирует адаптеры, API, админку, aiogram, fastapi и sqladmin. Проверяет `lint-imports`.
 - Веб-админка меняет данные с последствиями (статус, новая запись, удаление) только через `rodnik.core.services`, как и бот.
 - Адаптер отвечает только за экраны, клавиатуры и FSM. Проверки и изменения данных делаются через `rodnik.core.services`. Если адаптеру нужна новая операция, она добавляется в core с тестом.
-- Родитель определяется по `Identity(channel, external_id)`, а не по telegram_id. Получать его так: `parents.get_or_create(session, channel, external_id, ...)`.
+- `Account` это заявитель, тот, кто пишет боту: родитель, сам участник-подросток или другой человек. Определяется по `Identity(channel, external_id)`, а не по telegram_id: `accounts.get_or_create(session, channel, external_id, ...)`.
+- У каждой заявки обязательны ответственный взрослый (`Guardian`: ФИО и телефон), кто подал (`Submitter`) и согласие на обработку данных. Проверяет `registrations.register`. Если заявитель родитель, экран подставляет его имя и телефон, но дает их поправить.
 - Любое сообщение пользователю, кроме прямого ответа на его действие, идет через `core.services.notifications` (очередь deliveries). Прямой `bot.send_message` для уведомлений запрещен.
 - Тексты уведомлений простые, без HTML и Markdown: их получают оба мессенджера.
-- Все операции с данными родителя проверяют владельца (`get_owned`, `get_for_parent`, `cancel_own`). Id из callback-данных не доверяем.
+- Все операции с данными аккаунта проверяют владельца (`get_owned`, `get_for_account`, `cancel_own`). Id из callback-данных не доверяем.
 - Изменение схемы БД только через новую миграцию Alembic и тест на нее.
 - Токены только в `.env` (шаблон `.env.example`).
 - Сценарии описаны в `docs/spec.md`. Новый сценарий: сначала спека, потом тест, потом код.

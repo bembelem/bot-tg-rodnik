@@ -5,15 +5,15 @@ from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from rodnik.core.db import utcnow
-from rodnik.core.models import Identity, Parent
+from rodnik.core.models import Account, Identity
 
 # (channel, external_id)
 Recipient = tuple[str, str]
 
 
-async def get_by_identity(session: AsyncSession, channel: str, external_id: str) -> Parent | None:
+async def get_by_identity(session: AsyncSession, channel: str, external_id: str) -> Account | None:
     return await session.scalar(
-        select(Parent)
+        select(Account)
         .join(Identity)
         .where(Identity.channel == channel, Identity.external_id == external_id)
     )
@@ -27,27 +27,27 @@ async def get_or_create(
     username: str | None = None,
     first_name: str | None = None,
     last_name: str | None = None,
-) -> tuple[Parent, bool]:
+) -> tuple[Account, bool]:
     """Родитель по аккаунту мессенджера. Второй элемент: создан ли он сейчас."""
-    parent = await get_by_identity(session, channel, external_id)
-    if parent is not None:
-        return parent, False
-    parent = Parent(username=username, first_name=first_name, last_name=last_name)
-    parent.identities.append(Identity(channel=channel, external_id=external_id))
-    session.add(parent)
+    account = await get_by_identity(session, channel, external_id)
+    if account is not None:
+        return account, False
+    account = Account(username=username, first_name=first_name, last_name=last_name)
+    account.identities.append(Identity(channel=channel, external_id=external_id))
+    session.add(account)
     await session.flush()
-    return parent, True
+    return account, True
 
 
-async def identities_of(session: AsyncSession, parent_id: int) -> list[Identity]:
-    result = await session.scalars(select(Identity).where(Identity.parent_id == parent_id))
+async def identities_of(session: AsyncSession, account_id: int) -> list[Identity]:
+    result = await session.scalars(select(Identity).where(Identity.account_id == account_id))
     return list(result)
 
 
-async def is_admin(session: AsyncSession, parent_id: int, admins: Collection[Recipient]) -> bool:
+async def is_admin(session: AsyncSession, account_id: int, admins: Collection[Recipient]) -> bool:
     """Админ, если хотя бы один его аккаунт есть в списке админов из настроек."""
     return any(
-        (i.channel, i.external_id) in admins for i in await identities_of(session, parent_id)
+        (i.channel, i.external_id) in admins for i in await identities_of(session, account_id)
     )
 
 
@@ -55,11 +55,11 @@ async def stats(session: AsyncSession) -> dict[str, int]:
     now = utcnow()
 
     def since(days: int):
-        return func.sum(case((Parent.created_at >= now - timedelta(days=days), 1), else_=0))
+        return func.sum(case((Account.created_at >= now - timedelta(days=days), 1), else_=0))
 
     row = (
         await session.execute(
-            select(func.count(), since(1), since(7), since(30)).select_from(Parent)
+            select(func.count(), since(1), since(7), since(30)).select_from(Account)
         )
     ).one()
     total, today, week, month = (v or 0 for v in row)

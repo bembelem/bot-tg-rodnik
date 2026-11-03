@@ -1,4 +1,6 @@
+import re
 from collections.abc import Collection
+from dataclasses import dataclass
 from enum import StrEnum
 
 from sqlalchemy import func, select
@@ -6,9 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from rodnik.core import texts
-from rodnik.core.models import Parent, Registration, RegistrationStatus
+from rodnik.core.db import utcnow
+from rodnik.core.models import Account, Registration, RegistrationStatus, Submitter
 from rodnik.core.services import children, events, notifications
-from rodnik.core.services.parents import Recipient
+from rodnik.core.services.accounts import Recipient
 
 
 class RegisterError(StrEnum):
@@ -17,6 +20,28 @@ class RegisterError(StrEnum):
     CHILD_NOT_FOUND = "child_not_found"
     ALREADY_REGISTERED = "already_registered"
     NO_SLOTS = "no_slots"
+    NO_GUARDIAN = "no_guardian"
+    BAD_PHONE = "bad_phone"
+    NO_CONSENT = "no_consent"
+    BAD_AGE = "bad_age"
+
+
+@dataclass(frozen=True)
+class Guardian:
+    """Ответственный взрослый: ему звонит админ."""
+
+    name: str
+    phone: str
+
+
+def normalize_phone(raw: str) -> str | None:
+    """Российский номер в виде +7XXXXXXXXXX или None, если это не номер."""
+    digits = re.sub(r"\D", "", raw)
+    if len(digits) == 11 and digits[0] in "78":
+        digits = digits[1:]
+    if len(digits) != 10:
+        return None
+    return "+7" + digits
 
 
 class RegistrationError(Exception):
@@ -28,26 +53,43 @@ class RegistrationError(Exception):
 _WITH_DETAILS = (
     selectinload(Registration.event),
     selectinload(Registration.child),
-    selectinload(Registration.parent).selectinload(Parent.identities),
+    selectinload(Registration.account).selectinload(Account.identities),
 )
 
 
 async def register(
     session: AsyncSession,
-    parent_id: int,
+    account_id: int,
     event_id: int,
     *,
+    guardian: Guardian,
+    submitted_by: Submitter,
+    consent: bool,
     child_id: int | None = None,
     participant_name: str | None = None,
+    age_at_start: int | None = None,
+    city: str | None = None,
+    first_time: bool | None = None,
     comment: str | None = None,
     admins: Collection[Recipient] = (),
 ) -> Registration:
-    """Записывает ребенка из профиля или другого участника и уведомляет админов.
+    """Принимает заявку на ребенка из профиля или другого участника и уведомляет админов.
 
-    Бросает RegistrationError, если записать нельзя.
+    Заявку может подать кто угодно, в том числе сам участник, но контакт ответственного
+    взрослого и согласие на обработку данных обязательны. Бросает RegistrationError.
     """
     if (child_id is None) == (participant_name is None):
         raise ValueError("нужен ровно один из child_id и participant_name")
+    if not consent:
+        raise RegistrationError(RegisterError.NO_CONSENT)
+    guardian_name = guardian.name.strip()
+    if not guardian_name:
+        raise RegistrationError(RegisterError.NO_GUARDIAN)
+    guardian_phone = normalize_phone(guardian.phone)
+    if guardian_phone is None:
+        raise RegistrationError(RegisterError.BAD_PHONE)
+    if age_at_start is not None and not 1 <= age_at_start <= 99:
+        raise RegistrationError(RegisterError.BAD_AGE)
 
     event = await events.get(session, event_id)
     if event is None:
@@ -59,7 +101,7 @@ async def register(
         Registration.event_id == event_id, Registration.status != RegistrationStatus.CANCELLED
     )
     if child_id is not None:
-        child = await children.get_owned(session, parent_id, child_id)
+        child = await children.get_owned(session, account_id, child_id)
         if child is None:
             raise RegistrationError(RegisterError.CHILD_NOT_FOUND)
         participant = child.full_name
@@ -68,7 +110,7 @@ async def register(
         participant_name = participant_name.strip()
         participant = participant_name
         query = query.where(
-            Registration.parent_id == parent_id,
+            Registration.account_id == account_id,
             Registration.child_id.is_(None),
             func.lower(Registration.participant_name) == participant_name.lower(),
         )
@@ -80,28 +122,32 @@ async def register(
 
     reg = Registration(
         event_id=event_id,
-        parent_id=parent_id,
+        account_id=account_id,
         child_id=child_id,
         participant_name=participant_name,
         comment=comment,
+        guardian_name=guardian_name,
+        guardian_phone=guardian_phone,
+        submitted_by=submitted_by,
+        consent_at=utcnow(),
+        age_at_start=age_at_start,
+        city=city.strip() if city else None,
+        first_time=first_time,
     )
     session.add(reg)
     await session.flush()
 
-    parent = await session.get(Parent, parent_id)
-    await notifications.to_admins(
-        session, admins, texts.new_registration(event, participant, parent.full_name)
-    )
+    await notifications.to_admins(session, admins, texts.new_registration(event, participant, reg))
     return reg
 
 
-async def list_for_parent(
-    session: AsyncSession, parent_id: int, include_cancelled: bool = False
+async def list_for_account(
+    session: AsyncSession, account_id: int, include_cancelled: bool = False
 ) -> list[Registration]:
     query = (
         select(Registration)
         .options(*_WITH_DETAILS)
-        .where(Registration.parent_id == parent_id)
+        .where(Registration.account_id == account_id)
         .order_by(Registration.created_at)
     )
     if not include_cancelled:
@@ -109,16 +155,18 @@ async def list_for_parent(
     return list(await session.scalars(query))
 
 
-async def get_for_parent(session: AsyncSession, parent_id: int, reg_id: int) -> Registration | None:
+async def get_for_account(
+    session: AsyncSession, account_id: int, reg_id: int
+) -> Registration | None:
     return await session.scalar(
         select(Registration)
         .options(*_WITH_DETAILS)
-        .where(Registration.id == reg_id, Registration.parent_id == parent_id)
+        .where(Registration.id == reg_id, Registration.account_id == account_id)
     )
 
 
-async def cancel_own(session: AsyncSession, parent_id: int, reg_id: int) -> bool:
-    reg = await get_for_parent(session, parent_id, reg_id)
+async def cancel_own(session: AsyncSession, account_id: int, reg_id: int) -> bool:
+    reg = await get_for_account(session, account_id, reg_id)
     if reg is None:
         return False
     reg.status = RegistrationStatus.CANCELLED
@@ -155,7 +203,7 @@ async def set_status(
         return None
     reg.status = status
     await session.flush()
-    await notifications.to_parent(session, reg.parent_id, texts.status_changed(reg))
+    await notifications.to_account(session, reg.account_id, texts.status_changed(reg))
     return reg
 
 
