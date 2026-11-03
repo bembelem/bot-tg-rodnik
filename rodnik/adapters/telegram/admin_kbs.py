@@ -1,7 +1,8 @@
-from typing import List
 from aiogram.types import InlineKeyboardMarkup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
-from bot.dao.models import Event, Registration
+
+from rodnik.core.models import Event, Registration, RegistrationStatus
+from rodnik.core.texts import STATUS_ICONS
 
 
 def admin_main_kb() -> InlineKeyboardMarkup:
@@ -15,7 +16,7 @@ def admin_main_kb() -> InlineKeyboardMarkup:
     return kb.as_markup()
 
 
-def admin_events_kb(events: List[Event]) -> InlineKeyboardMarkup:
+def admin_events_kb(events: list[Event]) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     for event in events:
         icon = "✅" if event.is_active else "❌"
@@ -37,7 +38,7 @@ def admin_event_detail_kb(event_id: int, is_active: bool) -> InlineKeyboardMarku
     return kb.as_markup()
 
 
-def admin_registrations_kb(events: List[Event]) -> InlineKeyboardMarkup:
+def admin_registrations_kb(events: list[Event]) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     for event in events:
         kb.button(text=f"📅 {event.title}", callback_data=f"admin_regs_event_{event.id}")
@@ -46,15 +47,28 @@ def admin_registrations_kb(events: List[Event]) -> InlineKeyboardMarkup:
     return kb.as_markup()
 
 
-def admin_reg_manage_kb(reg_id: int, current_status: str) -> InlineKeyboardMarkup:
+def admin_event_regs_kb(regs: list[Registration]) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
-    if current_status != 'confirmed':
-        kb.button(text="✅ Подтвердить", callback_data=f"admin_reg_confirm_{reg_id}")
-    if current_status != 'waitlist':
-        kb.button(text="🕐 Лист ожидания", callback_data=f"admin_reg_waitlist_{reg_id}")
-    if current_status != 'cancelled':
-        kb.button(text="❌ Отменить", callback_data=f"admin_reg_cancel_{reg_id}")
+    for reg in regs:
+        icon = STATUS_ICONS.get(reg.status, "❓")
+        kb.button(
+            text=f"{icon} {reg.display_name} ({reg.guardian_phone})",
+            callback_data=f"admin_reg_detail_{reg.id}",
+        )
     kb.button(text="◀️ Назад", callback_data="admin_registrations")
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+def admin_reg_manage_kb(reg: Registration) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    if reg.status != RegistrationStatus.CONFIRMED:
+        kb.button(text="✅ Подтвердить", callback_data=f"admin_reg_confirmed_{reg.id}")
+    if reg.status != RegistrationStatus.WAITLIST:
+        kb.button(text="🕐 Лист ожидания", callback_data=f"admin_reg_waitlist_{reg.id}")
+    if reg.status != RegistrationStatus.CANCELLED:
+        kb.button(text="❌ Отменить", callback_data=f"admin_reg_cancelled_{reg.id}")
+    kb.button(text="◀️ Назад", callback_data=f"admin_regs_event_{reg.event_id}")
     kb.adjust(1)
     return kb.as_markup()
 
@@ -67,7 +81,21 @@ def confirm_delete_kb(event_id: int) -> InlineKeyboardMarkup:
     return kb.as_markup()
 
 
+def confirm_kb(confirm_cb: str) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(text="✅ Да", callback_data=confirm_cb)
+    kb.button(text="❌ Отмена", callback_data="admin_panel")
+    kb.adjust(2)
+    return kb.as_markup()
+
+
 def cancel_admin_kb() -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     kb.button(text="❌ Отмена", callback_data="admin_panel")
+    return kb.as_markup()
+
+
+def back_kb(cb: str) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(text="◀️ Назад", callback_data=cb)
     return kb.as_markup()

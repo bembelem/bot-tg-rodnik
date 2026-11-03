@@ -1,0 +1,90 @@
+"""Запуск всего в одном процессе: миграции, Telegram, API и очередь уведомлений."""
+
+import asyncio
+import os
+import sqlite3
+from pathlib import Path
+
+import uvicorn
+from alembic import command
+from alembic.config import Config
+from fastapi import FastAPI
+from loguru import logger
+from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from rodnik import admin
+from rodnik.adapters.telegram.bot import create_bot, create_dispatcher
+from rodnik.adapters.telegram.bot import run as run_telegram
+from rodnik.adapters.telegram.messenger import TelegramMessenger
+from rodnik.api.app import create_app
+from rodnik.config import ROOT, Settings
+from rodnik.core import delivery
+from rodnik.core.db import make_session_maker
+from rodnik.core.models import Channel
+
+INITIAL_REVISION = "a1b2c3d4e5f6"
+
+
+def migrate(db_url: str) -> None:
+    # migrations/env.py берет адрес базы из окружения
+    os.environ["DB_URL"] = db_url
+    cfg = Config(str(ROOT / "alembic.ini"))
+    cfg.set_main_option("script_location", str(ROOT / "migrations"))
+    url = make_url(db_url)
+    if url.get_backend_name() == "sqlite" and url.database:
+        db = Path(url.database)
+        db.parent.mkdir(parents=True, exist_ok=True)
+        if _created_without_alembic(db):
+            # старая база main, созданная без alembic: таблицы есть, версии нет
+            command.stamp(cfg, INITIAL_REVISION)
+    command.upgrade(cfg, "head")
+
+
+def _created_without_alembic(db: Path) -> bool:
+    if not db.exists():
+        return False
+    with sqlite3.connect(db) as conn:
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    return "parents" in tables and "alembic_version" not in tables
+
+
+def create_api(session_maker: async_sessionmaker[AsyncSession], settings: Settings) -> FastAPI:
+    """WebApp с формой записи и веб-админка /admin на одном сервере."""
+    app = create_app(session_maker, settings)
+    admin.mount(app, session_maker, settings)
+
+    @app.get("/health", include_in_schema=False)
+    async def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    return app
+
+
+async def run_api(app: FastAPI) -> None:
+    config = uvicorn.Config(app, host="0.0.0.0", port=8000, log_level="warning")
+    await uvicorn.Server(config).serve()
+
+
+async def main(settings: Settings) -> None:
+    session_maker = make_session_maker(settings.DB_URL)
+    bot = create_bot(settings)
+    dp = create_dispatcher(settings, session_maker)
+    messengers = {Channel.TELEGRAM: TelegramMessenger(bot)}
+    await asyncio.gather(
+        run_telegram(bot, dp),
+        run_api(create_api(session_maker, settings)),
+        delivery.run_forever(session_maker, messengers),
+    )
+
+
+if __name__ == "__main__":
+    settings = Settings()
+    logger.add(
+        ROOT / "data" / "log.txt",
+        format=settings.FORMAT_LOG,
+        level="INFO",
+        rotation=settings.LOG_ROTATION,
+    )
+    migrate(settings.DB_URL)
+    asyncio.run(main(settings))

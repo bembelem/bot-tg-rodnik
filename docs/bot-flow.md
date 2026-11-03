@@ -86,17 +86,22 @@ flowchart TD
 
 ## 2. Новый бот: экраны заявителя
 
-Callback-данные из `bot/user/kbs.py`, в задаче 01 они переедут в `rodnik/adapters/telegram/`. В MAX экраны те же по смыслу.
+Callback-данные из `rodnik/adapters/telegram/kbs.py`. В MAX экраны те же по смыслу.
 
 ```mermaid
 stateDiagram-v2
     state "Главное меню" as home
     state "Ближайшие события" as events
     state "Карточка события" as event
-    state "Кого записать" as who
-    state "Ввод имени участника" as other_name
-    state "Подтверждение" as other_confirm
-    state "Запись оформлена" as reg_done
+    state "Кого записываете" as who
+    state "Ребенок из профиля" as pick_child
+    state "Имя участника" as name
+    state "Возраст, город" as form
+    state "Уже был в лагере" as been
+    state "Взрослый: Верно?" as guardian_ok
+    state "ФИО и телефон взрослого" as guardian
+    state "Проверка и согласие" as consent
+    state "Заявка принята, что дальше" as reg_done
     state "Мои дети" as kids
     state "Карточка ребенка" as kid
     state "Удаление ребенка" as kid_delete
@@ -106,6 +111,7 @@ stateDiagram-v2
     state "Профиль" as profile
     state "Код привязки" as link_code
     state "О лагере" as about
+    state "Ответ на вопрос" as faq
     state "Форма WebApp" as webapp
     state "Админка" as admin
 
@@ -120,25 +126,38 @@ stateDiagram-v2
 
     events --> event: event_ID
     event --> who: register_event_ID
-    who --> reg_done: reg_child_EVENT_CHILD
-    who --> other_name: reg_other_EVENT
-    other_name --> other_confirm
-    other_confirm --> reg_done: confirm_reg_other
-    who --> kid_add: add_child
+    who --> pick_child: reg_who_guardian
+    who --> name: reg_who_participant, reg_who_other
+    pick_child --> form: reg_child_ID
+    pick_child --> name: reg_manual
+    name --> form: текст
+    form --> been: число, текст
+    been --> guardian_ok: reg_been_yes/no, родитель с телефоном в профиле
+    been --> guardian: reg_been_yes/no, остальные
+    guardian_ok --> consent: reg_guardian_ok
+    guardian_ok --> guardian: reg_guardian_edit
+    guardian --> consent: ФИО (или reg_guardian_self), телефон текстом или контактом
+    consent --> reg_done: reg_consent
+    reg_done --> who: register_event_ID, записать еще одного
+    reg_done --> faq: faq_contacts, есть вопросы
 
     kids --> kid: child_detail_ID
     kids --> kid_add: add_child
     kid --> kid_delete: delete_child_ID
+    kid_delete --> kids: confirm_delete_child_ID
     kid_add --> kids: имя, фамилия, дата, пометки
 
     regs --> reg: reg_detail_ID
     reg --> regs: cancel_reg_ID
 
-    profile --> link_code: Привязать другой мессенджер
+    profile --> link_code: link_create
     link_code --> [*]: /link КОД в другом мессенджере
 
-    reg_done --> home: home
+    about --> faq: faq_shifts, faq_prices, faq_included, faq_join, faq_contacts
+    faq --> events: events_list, хотим записаться
 ```
+
+Любой шаг анкеты: «Отмена» (`cancel_fsm`) возвращает в меню. Команды из BotMan: `/session` (смены), `/price` (цены), `/signup` (список смен).
 
 ## 3. Новый бот: админка
 

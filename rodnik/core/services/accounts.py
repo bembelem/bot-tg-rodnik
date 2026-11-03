@@ -53,6 +53,18 @@ async def create_offline(
     return account
 
 
+async def set_phone(session: AsyncSession, account: Account, raw: str) -> str | None:
+    """Сохраняет телефон заявителя в профиль. None, если это не номер."""
+    # локальный импорт: registrations сам зависит от accounts
+    from rodnik.core.services.registrations import normalize_phone
+
+    phone = normalize_phone(raw)
+    if phone is not None:
+        account.phone = phone
+        await session.flush()
+    return phone
+
+
 async def identities_of(session: AsyncSession, account_id: int) -> list[Identity]:
     result = await session.scalars(select(Identity).where(Identity.account_id == account_id))
     return list(result)
