@@ -1,0 +1,33 @@
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from rodnik.core.models import Channel
+from rodnik.core.services.parents import Recipient
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=ROOT / ".env", extra="ignore")
+
+    # Telegram (имена как в старом .env, чтобы не ломать деплой)
+    BOT_TOKEN: str = ""
+    ADMIN_IDS: list[int] = []
+
+    # MAX, бот запускается только если задан токен
+    MAX_BOT_TOKEN: str = ""
+    MAX_ADMIN_IDS: list[int] = []
+
+    DB_URL: str = "sqlite+aiosqlite:///data/db.sqlite3"
+    # адрес WebApp, например https://your-app.amvera.io/webapp/
+    WEBAPP_URL: str = ""
+
+    FORMAT_LOG: str = "{time:YYYY-MM-DD at HH:mm:ss} | {level} | {message}"
+    LOG_ROTATION: str = "10 MB"
+
+    @property
+    def admins(self) -> set[Recipient]:
+        return {(Channel.TELEGRAM, str(i)) for i in self.ADMIN_IDS} | {
+            (Channel.MAX, str(i)) for i in self.MAX_ADMIN_IDS
+        }

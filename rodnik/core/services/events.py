@@ -1,0 +1,86 @@
+from datetime import date
+
+from sqlalchemy import delete as sql_delete
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from rodnik.core.models import ACTIVE_STATUSES, Event, Registration
+
+
+async def list_active(session: AsyncSession) -> list[Event]:
+    result = await session.scalars(
+        select(Event).where(Event.is_active.is_(True)).order_by(Event.start_date)
+    )
+    return list(result)
+
+
+async def list_all(session: AsyncSession) -> list[Event]:
+    result = await session.scalars(select(Event).order_by(Event.is_active.desc(), Event.start_date))
+    return list(result)
+
+
+async def get(session: AsyncSession, event_id: int) -> Event | None:
+    return await session.get(Event, event_id)
+
+
+async def participants_count(session: AsyncSession, event_id: int) -> int:
+    return (
+        await session.scalar(
+            select(func.count(Registration.id)).where(
+                Registration.event_id == event_id, Registration.status.in_(ACTIVE_STATUSES)
+            )
+        )
+        or 0
+    )
+
+
+async def slots_left(session: AsyncSession, event: Event) -> int | None:
+    """Свободные места, None если без ограничений."""
+    if event.max_participants is None:
+        return None
+    return max(0, event.max_participants - await participants_count(session, event.id))
+
+
+async def create(
+    session: AsyncSession,
+    title: str,
+    description: str | None = None,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    price: int = 0,
+    max_participants: int | None = None,
+    age_min: int | None = None,
+    age_max: int | None = None,
+) -> Event:
+    event = Event(
+        title=title,
+        description=description,
+        start_date=start_date,
+        end_date=end_date,
+        price=price,
+        max_participants=max_participants,
+        age_min=age_min,
+        age_max=age_max,
+        is_active=True,
+    )
+    session.add(event)
+    await session.flush()
+    return event
+
+
+async def set_active(session: AsyncSession, event_id: int, is_active: bool) -> Event | None:
+    event = await get(session, event_id)
+    if event is not None:
+        event.is_active = is_active
+        await session.flush()
+    return event
+
+
+async def delete(session: AsyncSession, event_id: int) -> bool:
+    """Удаляет событие вместе с записями на него."""
+    if await get(session, event_id) is None:
+        return False
+    await session.execute(sql_delete(Registration).where(Registration.event_id == event_id))
+    await session.execute(sql_delete(Event).where(Event.id == event_id))
+    await session.flush()
+    return True
