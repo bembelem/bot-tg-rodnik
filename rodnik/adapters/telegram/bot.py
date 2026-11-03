@@ -1,0 +1,43 @@
+from aiogram import Bot, Dispatcher
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
+from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.types import BotCommand, BotCommandScopeDefault
+from loguru import logger
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from rodnik.adapters.telegram import admin, catalog, user
+from rodnik.adapters.telegram.middleware import SessionMiddleware
+from rodnik.config import Settings
+
+COMMANDS = [
+    BotCommand(command="start", description="Главное меню"),
+    BotCommand(command="session", description="Когда смены"),
+    BotCommand(command="price", description="Сколько стоит"),
+    BotCommand(command="signup", description="Записаться"),
+    BotCommand(command="link", description="Привязать другой мессенджер по коду"),
+]
+
+
+def create_bot(settings: Settings) -> Bot:
+    return Bot(settings.BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+
+
+def create_dispatcher(
+    settings: Settings, session_maker: async_sessionmaker[AsyncSession]
+) -> Dispatcher:
+    dp = Dispatcher(storage=MemoryStorage(), settings=settings)
+    dp.update.middleware(SessionMiddleware(session_maker))
+    # fallback последним: ловит только то, что не разобрали остальные
+    dp.include_routers(user.router, catalog.router, admin.router, user.fallback_router)
+    return dp
+
+
+async def run(bot: Bot, dp: Dispatcher) -> None:
+    await bot.set_my_commands(COMMANDS, BotCommandScopeDefault())
+    await bot.delete_webhook(drop_pending_updates=True)
+    logger.info("Telegram-бот запущен")
+    try:
+        await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
+    finally:
+        await bot.session.close()
