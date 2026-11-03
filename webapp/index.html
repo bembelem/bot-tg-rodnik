@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-<title>Записка на смену — Лагерь Родник</title>
+<title>Запись на смену — Лагерь Родник</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -255,6 +256,32 @@
   }
   .tg-info.visible { display: block; }
   .tg-info strong { color: var(--text); }
+
+  /* ─── Выбор из вариантов ─── */
+  .choice { display: flex; gap: 8px; flex-wrap: wrap; }
+  .choice button {
+    flex: 1; min-width: 90px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 12px 10px;
+    color: var(--text); font-size: 14px; font-family: inherit; cursor: pointer;
+    transition: background .15s, border-color .15s;
+  }
+  .choice button.selected { background: rgba(79,140,255,.15); border-color: var(--accent); }
+  .choice.error button { border-color: var(--danger); }
+
+  .row2 { display: flex; gap: 8px; }
+  .row2 > div { flex: 1; min-width: 0; }
+
+  .hint { font-size: 12px; color: var(--text-dim); margin-top: 6px; line-height: 1.4; }
+
+  /* ─── Согласие ─── */
+  .consent {
+    display: flex; gap: 12px; align-items: flex-start;
+    font-size: 13px; color: var(--text-dim); line-height: 1.45;
+    cursor: pointer; user-select: none;
+  }
+  .consent input { width: 20px; height: 20px; flex-shrink: 0; accent-color: var(--accent); margin-top: 1px; }
+  .consent.error { color: var(--danger); }
 </style>
 </head>
 <body>
@@ -262,40 +289,75 @@
 <div class="app">
   <div class="header" id="header">
     <div class="header-icon">🏕️</div>
-    <h1>Записка на смену</h1>
-    <p>Лагерь «Родник» — заполните форму и отправьте заявку</p>
+    <h1>Запись на смену</h1>
+    <p>Лагерь «Родник»: заполните форму и отправьте заявку</p>
   </div>
 
   <div class="form" id="formBlock">
 
-    <!-- Telegram-prefill notice -->
-    <div class="tg-info" id="tgInfo"></div>
-
-    <!-- ФИО родителя -->
+    <!-- Кто подает -->
     <div>
-      <div class="field-label">ФИО родителя</div>
-      <input class="field-input" id="parentName" type="text"
-             placeholder="Иванов Иван Иванович" autocomplete="off" />
-      <div class="err-hint" id="errParent">Введите не менее двух слов</div>
+      <div class="field-label">Кого записываете?</div>
+      <div class="choice" id="submittedBy">
+        <button type="button" data-value="guardian">Своего ребенка</button>
+        <button type="button" data-value="participant">Себя</button>
+        <button type="button" data-value="other">Другого человека</button>
+      </div>
+      <div class="err-hint" id="errSubmittedBy">Выберите вариант</div>
     </div>
 
-    <!-- ФИО ребёнка -->
+    <!-- Участник -->
     <div>
-      <div class="field-label">ФИО ребёнка</div>
-      <input class="field-input" id="childName" type="text"
-             placeholder="Иванов Петр Иванович" autocomplete="off" />
-      <div class="err-hint" id="errChild">Введите не менее двух слов</div>
+      <div class="field-label">Имя и фамилия участника</div>
+      <input class="field-input" id="participantName" type="text"
+             placeholder="Петр Иванов" autocomplete="off" maxlength="256" />
+      <div class="err-hint" id="errParticipant">Введите имя и фамилию</div>
     </div>
 
-    <!-- Телефон -->
+    <div class="row2">
+      <div>
+        <div class="field-label">Возраст на начало смены</div>
+        <input class="field-input" id="age" type="number" inputmode="numeric"
+               min="1" max="99" placeholder="10" />
+        <div class="err-hint" id="errAge">Число от 1 до 99</div>
+      </div>
+      <div>
+        <div class="field-label">Город</div>
+        <input class="field-input" id="city" type="text" placeholder="Тюмень"
+               autocomplete="off" maxlength="128" />
+        <div class="err-hint" id="errCity">Укажите город</div>
+      </div>
+    </div>
+
     <div>
-      <div class="field-label">Контактный номер родителя</div>
+      <div class="field-label">Уже был в лагере «Родник»?</div>
+      <div class="choice" id="firstTime">
+        <button type="button" data-value="false">Да</button>
+        <button type="button" data-value="true">Нет, впервые</button>
+      </div>
+      <div class="err-hint" id="errFirstTime">Выберите вариант</div>
+    </div>
+
+    <!-- Ответственный взрослый -->
+    <div>
+      <div class="field-label">ФИО ответственного взрослого</div>
+      <div class="tg-info" id="tgInfo"></div>
+      <input class="field-input" id="guardianName" type="text"
+             placeholder="Иванова Анна Сергеевна" autocomplete="off" maxlength="256" />
+      <div class="err-hint" id="errGuardian">Введите не менее двух слов</div>
+    </div>
+
+    <div>
+      <div class="field-label">Телефон ответственного взрослого</div>
       <div class="phone-row">
         <div class="phone-prefix">+7</div>
         <input class="field-input" id="phone" type="tel"
                inputmode="numeric" placeholder="999 123 45 67" maxlength="15" />
       </div>
       <div class="err-hint" id="errPhone">Введите 10-значный номер</div>
+      <div class="hint" id="guardianHint">
+        Администратор позвонит взрослому, чтобы подтвердить запись.
+      </div>
     </div>
 
     <!-- Смены -->
@@ -309,7 +371,15 @@
         </div>
       </div>
       <div class="err-hint" id="errShifts">Выберите хотя бы одну смену</div>
+      <div class="hint">Не определились со сменой? Напишите нам в боте: «Есть вопросы».</div>
     </div>
+
+    <!-- Согласие -->
+    <label class="consent" id="consentLabel">
+      <input type="checkbox" id="consent" />
+      <span>Согласен на обработку персональных данных участника и ответственного взрослого
+        для записи в лагерь.</span>
+    </label>
 
     <div class="error-banner" id="errBanner"></div>
 
@@ -328,54 +398,74 @@
       </svg>
     </div>
     <h2>Заявка принята!</h2>
-    <p>Мы свяжемся с вами по указанному номеру для подтверждения.<br>
-       Следить за статусом можно в боте.</p>
-    <button class="btn-again" id="btnAgain">Подать ещё заявку</button>
+    <p id="successText"></p>
+    <button class="btn-again" id="btnAgain">Записать еще одного участника</button>
   </div>
 </div>
 
 <script>
-// ══════════════════════════════════════════════════════
-//  CONFIG
-//  API_BASE определяется автоматически: тот же хост,
-//  на котором лежит эта страница.
-// ══════════════════════════════════════════════════════
 const API_BASE = window.location.origin;
 
-// ── STATE ──
 let shifts = [];
 let selectedIds = new Set();
+const choices = { submittedBy: null, firstTime: null };
+let tgName = "";
 
 // ══════════════════════════════════════════════════════
-//  Telegram WebApp init + автозаполнение
+//  Telegram WebApp
 // ══════════════════════════════════════════════════════
 let tgInitData = "";
 (function initTelegram() {
   const tg = window.Telegram?.WebApp;
-  if (!tg) return;
+  if (!tg || !tg.initData) return;
 
   tg.expand();
   tg.setHeaderColor?.("#0f1117");
   tg.setBackgroundColor?.("#0f1117");
   tg.enableClosingConfirmation?.();
 
-  tgInitData = tg.initData || "";
-
-  // Предзаполняем имя родителя из Telegram-профиля
+  tgInitData = tg.initData;
   const user = tg.initDataUnsafe?.user;
-  if (user) {
-    const fullName = [user.first_name, user.last_name].filter(Boolean).join(" ");
-    if (fullName) {
-      document.getElementById("parentName").value = fullName;
-      const info = document.getElementById("tgInfo");
-      info.innerHTML = `Имя родителя предзаполнено из Telegram: <strong>${fullName}</strong>`;
-      info.classList.add("visible");
-    }
-  }
+  if (user) tgName = [user.first_name, user.last_name].filter(Boolean).join(" ");
 })();
 
 // ══════════════════════════════════════════════════════
-//  ЗАГРУЗКА СМЕН
+//  Кто подает и Да/Нет
+// ══════════════════════════════════════════════════════
+const errOf = { submittedBy: "errSubmittedBy", firstTime: "errFirstTime" };
+
+Object.keys(choices).forEach(id => {
+  const group = document.getElementById(id);
+  group.querySelectorAll("button").forEach(btn => {
+    btn.addEventListener("click", () => {
+      group.querySelectorAll("button").forEach(b => b.classList.toggle("selected", b === btn));
+      choices[id] = btn.dataset.value;
+      clearError(id, errOf[id]);
+      if (id === "submittedBy") onSubmitterChange();
+    });
+  });
+});
+
+function onSubmitterChange() {
+  const guardianInput = document.getElementById("guardianName");
+  const info = document.getElementById("tgInfo");
+  const hint = document.getElementById("guardianHint");
+  // родитель: подставляем имя из Telegram, его можно поправить
+  if (choices.submittedBy === "guardian" && tgName && !guardianInput.value) {
+    guardianInput.value = tgName;
+    info.textContent = "Имя подставлено из Telegram, проверьте и поправьте при необходимости.";
+    info.classList.add("visible");
+  } else if (choices.submittedBy !== "guardian") {
+    if (guardianInput.value === tgName) guardianInput.value = "";
+    info.classList.remove("visible");
+  }
+  hint.textContent = choices.submittedBy === "participant"
+    ? "Укажите контакт родителя или законного представителя. Администратор позвонит ему, чтобы подтвердить запись."
+    : "Администратор позвонит взрослому, чтобы подтвердить запись.";
+}
+
+// ══════════════════════════════════════════════════════
+//  Смены
 // ══════════════════════════════════════════════════════
 async function loadShifts() {
   try {
@@ -402,19 +492,13 @@ function renderShifts() {
   }
 
   shifts.forEach(s => {
+    const unlimited = s.slotsLeft === null;
     const isFull = s.slotsLeft === 0;
-    const isLow  = s.slotsLeft > 0 && s.slotsLeft <= 3;
-    const isUnlimited = s.slotsLeft >= 999;
-
-    const slotsText = isFull
-      ? "Мест нет"
-      : isUnlimited
-        ? "Есть места"
-        : `${s.slotsLeft} мест`;
+    const isLow = !unlimited && s.slotsLeft > 0 && s.slotsLeft <= 3;
+    const slotsText = isFull ? "Мест нет" : unlimited ? "Есть места" : `${s.slotsLeft} мест`;
 
     const item = document.createElement("div");
     item.className = "shift-item";
-    item.dataset.id = s.id;
     item.innerHTML = `
       <div class="shift-cb">
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
@@ -423,11 +507,14 @@ function renderShifts() {
         </svg>
       </div>
       <div class="shift-text">
-        <div class="shift-name">${s.name}</div>
-        <div class="shift-time">${s.time}</div>
+        <div class="shift-name"></div>
+        <div class="shift-time"></div>
       </div>
-      <span class="shift-slots ${isFull || isLow ? 'low' : ''}">${slotsText}</span>
+      <span class="shift-slots ${isFull || isLow ? 'low' : ''}"></span>
     `;
+    item.querySelector(".shift-name").textContent = s.name;
+    item.querySelector(".shift-time").textContent = s.time;
+    item.querySelector(".shift-slots").textContent = slotsText;
 
     if (isFull) {
       item.style.opacity = ".4";
@@ -435,7 +522,6 @@ function renderShifts() {
     } else {
       item.addEventListener("click", () => toggleShift(item, s.id));
     }
-
     wrap.appendChild(item);
   });
 }
@@ -452,31 +538,31 @@ function toggleShift(el, id) {
 }
 
 // ══════════════════════════════════════════════════════
-//  ВАЛИДАЦИЯ
+//  Проверка
 // ══════════════════════════════════════════════════════
-function validate() {
-  let ok = true;
+const val = id => document.getElementById(id).value.trim();
+const words = s => s.split(/\s+/).filter(Boolean).length;
 
-  const pn = document.getElementById("parentName").value.trim();
-  if (pn.split(/\s+/).filter(Boolean).length < 2) {
-    showError("parentName", "errParent"); ok = false;
-  } else clearError("parentName", "errParent");
-
-  const cn = document.getElementById("childName").value.trim();
-  if (cn.split(/\s+/).filter(Boolean).length < 2) {
-    showError("childName", "errChild"); ok = false;
-  } else clearError("childName", "errChild");
-
-  const ph = document.getElementById("phone").value.replace(/\D/g, "");
-  if (ph.length !== 10) {
-    showError("phone", "errPhone"); ok = false;
-  } else clearError("phone", "errPhone");
-
-  if (selectedIds.size === 0) {
-    showError("shiftsWrap", "errShifts"); ok = false;
-  } else clearError("shiftsWrap", "errShifts");
-
+function check(ok, id, hintId) {
+  ok ? clearError(id, hintId) : showError(id, hintId);
   return ok;
+}
+
+function validate() {
+  const age = Number(val("age"));
+  const results = [
+    check(choices.submittedBy !== null, "submittedBy", "errSubmittedBy"),
+    check(words(val("participantName")) >= 2, "participantName", "errParticipant"),
+    check(Number.isInteger(age) && age >= 1 && age <= 99, "age", "errAge"),
+    check(val("city").length > 0, "city", "errCity"),
+    check(choices.firstTime !== null, "firstTime", "errFirstTime"),
+    check(words(val("guardianName")) >= 2, "guardianName", "errGuardian"),
+    check(val("phone").replace(/\D/g, "").length === 10, "phone", "errPhone"),
+    check(selectedIds.size > 0, "shiftsWrap", "errShifts"),
+  ];
+  const consent = document.getElementById("consent").checked;
+  document.getElementById("consentLabel").classList.toggle("error", !consent);
+  return results.every(Boolean) && consent;
 }
 
 function showError(id, hintId) {
@@ -496,27 +582,28 @@ function hideBanner() {
   document.getElementById("errBanner").classList.remove("visible");
 }
 
-// live-clear
-["parentName","childName","phone"].forEach(id => {
-  const map = { parentName:"errParent", childName:"errChild", phone:"errPhone" };
-  document.getElementById(id).addEventListener("input", () => clearError(id, map[id]));
+const inputErr = {
+  participantName: "errParticipant", age: "errAge", city: "errCity",
+  guardianName: "errGuardian", phone: "errPhone",
+};
+Object.entries(inputErr).forEach(([id, hintId]) => {
+  document.getElementById(id).addEventListener("input", () => clearError(id, hintId));
 });
+document.getElementById("consent").addEventListener("change", e =>
+  document.getElementById("consentLabel").classList.toggle("error", !e.target.checked));
 
-// Форматирование телефона
 document.getElementById("phone").addEventListener("input", function() {
-  let v = this.value.replace(/\D/g, "").slice(0, 10);
-  let f = v;
-  if (v.length > 3)  f = v.slice(0,3) + " " + v.slice(3);
-  if (v.length > 6)  f = v.slice(0,3) + " " + v.slice(3,6) + " " + v.slice(6);
-  if (v.length > 8)  f = v.slice(0,3) + " " + v.slice(3,6) + " " + v.slice(6,8) + " " + v.slice(8);
-  this.value = f;
+  const v = this.value.replace(/\D/g, "").slice(0, 10);
+  const parts = [v.slice(0, 3), v.slice(3, 6), v.slice(6, 8), v.slice(8)].filter(Boolean);
+  this.value = parts.join(" ");
 });
 
 // ══════════════════════════════════════════════════════
-//  SUBMIT
+//  Отправка
 // ══════════════════════════════════════════════════════
+const shiftName = id => shifts.find(s => s.id === id)?.name || `Смена ${id}`;
+
 document.getElementById("btnSubmit").addEventListener("click", async function(e) {
-  // ripple
   const btn = this;
   const rect = btn.getBoundingClientRect();
   const rip = document.createElement("span");
@@ -527,15 +614,18 @@ document.getElementById("btnSubmit").addEventListener("click", async function(e)
   setTimeout(() => rip.remove(), 550);
 
   if (!validate()) return;
-
   hideBanner();
 
   const payload = {
-    parentName : document.getElementById("parentName").value.trim(),
-    childName  : document.getElementById("childName").value.trim(),
-    phone      : "+7" + document.getElementById("phone").value.replace(/\D/g,""),
-    shiftIds   : [...selectedIds],
-    shiftNames : [...selectedIds].map(id => shifts.find(s => s.id === id)?.name).filter(Boolean),
+    submittedBy     : choices.submittedBy,
+    participantName : val("participantName"),
+    age             : Number(val("age")),
+    city            : val("city"),
+    firstTime       : choices.firstTime === "true",
+    guardianName    : val("guardianName"),
+    guardianPhone   : "+7" + val("phone").replace(/\D/g, ""),
+    consent         : document.getElementById("consent").checked,
+    shiftIds        : [...selectedIds],
     telegramInitData: tgInitData || undefined,
   };
 
@@ -548,47 +638,55 @@ document.getElementById("btnSubmit").addEventListener("click", async function(e)
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
+    if (!res.ok) throw new Error("Не удалось отправить заявку. Проверьте поля формы.");
     const data = await res.json();
-    if (!res.ok || !data.success) throw new Error(data.detail || "Ошибка сервера");
+    const failed = data.results.filter(r => !r.ok);
+    const failedText = failed.map(r => `${shiftName(r.shiftId)}: ${r.message}`).join("\n");
 
-    // Закрываем через Telegram WebApp если открыто в нём
-    const tg = window.Telegram?.WebApp;
-    if (tg) {
-      tg.disableClosingConfirmation?.();
-      // Небольшая задержка чтобы показать экран успеха
-      setTimeout(() => tg.close?.(), 2500);
+    if (!data.success) {
+      showBanner(failedText || "Заявку не удалось принять.");
+      return;
     }
-
-    document.getElementById("header").style.display    = "none";
-    document.getElementById("formBlock").style.display = "none";
-    document.getElementById("successScreen").classList.add("visible");
-
+    showSuccess(payload.firstTime, failedText);
   } catch (err) {
     console.error("Ошибка отправки:", err);
-    showBanner(err.message || "Не удалось отправить заявку. Попробуйте ещё раз.");
+    showBanner(err.message || "Не удалось отправить заявку. Попробуйте еще раз.");
   } finally {
     btn.classList.remove("loading");
     btn.disabled = false;
   }
 });
 
-// ── «Подать ещё» ──
+function showSuccess(firstTime, failedText) {
+  const next = firstTime
+    ? "Для новичков следующий шаг: собеседование с участником, оформление после него. Администратор позвонит ответственному взрослому и договорится о времени."
+    : "Дальше: анкета и заявление (бланки на сайте лагеря), сканы на rodniknew@mail.ru, затем взнос. Администратор позвонит ответственному взрослому для подтверждения.";
+  const text = document.getElementById("successText");
+  text.textContent = next;
+  if (tgInitData) text.textContent += " Подтверждение придет в бот, статус в разделе «Мои записи».";
+  if (failedText) text.textContent += "\n\nНе приняты:\n" + failedText;
+  text.style.whiteSpace = "pre-line";
+
+  document.getElementById("header").style.display = "none";
+  document.getElementById("formBlock").style.display = "none";
+  document.getElementById("successScreen").classList.add("visible");
+}
+
+// ── «Записать еще одного» ──
 document.getElementById("btnAgain").addEventListener("click", () => {
-  ["parentName","childName","phone"].forEach(id => document.getElementById(id).value = "");
+  // взрослый, город и согласие обычно те же, участника и смены выбираем заново
+  ["participantName", "age"].forEach(id => document.getElementById(id).value = "");
+  choices.firstTime = null;
+  document.querySelectorAll("#firstTime button").forEach(b => b.classList.remove("selected"));
   selectedIds.clear();
   document.querySelectorAll(".shift-item.checked").forEach(el => el.classList.remove("checked"));
-  ["errParent","errChild","errPhone","errShifts"].forEach(id =>
-    document.getElementById(id).classList.remove("visible"));
-  ["parentName","childName","phone"].forEach(id =>
-    document.getElementById(id).classList.remove("error"));
-  document.getElementById("shiftsWrap").classList.remove("error");
   hideBanner();
-  document.getElementById("header").style.display    = "";
+  document.getElementById("header").style.display = "";
   document.getElementById("formBlock").style.display = "";
   document.getElementById("successScreen").classList.remove("visible");
+  loadShifts();
 });
 
-// ── Start ──
 loadShifts();
 </script>
 </body>

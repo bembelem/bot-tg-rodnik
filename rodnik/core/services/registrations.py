@@ -97,24 +97,33 @@ async def register(
     if not event.is_active:
         raise RegistrationError(RegisterError.EVENT_INACTIVE)
 
-    query = select(func.count(Registration.id)).where(
-        Registration.event_id == event_id, Registration.status != RegistrationStatus.CANCELLED
+    active_on_event = (
+        Registration.event_id == event_id,
+        Registration.status != RegistrationStatus.CANCELLED,
     )
     if child_id is not None:
         child = await children.get_owned(session, account_id, child_id)
         if child is None:
             raise RegistrationError(RegisterError.CHILD_NOT_FOUND)
         participant = child.full_name
-        query = query.where(Registration.child_id == child_id)
+        already = await session.scalar(
+            select(func.count(Registration.id)).where(
+                *active_on_event, Registration.child_id == child_id
+            )
+        )
     else:
         participant_name = participant_name.strip()
         participant = participant_name
-        query = query.where(
-            Registration.account_id == account_id,
-            Registration.child_id.is_(None),
-            func.lower(Registration.participant_name) == participant_name.lower(),
+        # сравниваем в Python: lower() в SQLite не понимает кириллицу
+        names = await session.scalars(
+            select(Registration.participant_name).where(
+                *active_on_event,
+                Registration.account_id == account_id,
+                Registration.child_id.is_(None),
+            )
         )
-    if await session.scalar(query):
+        already = any(n and n.strip().casefold() == participant_name.casefold() for n in names)
+    if already:
         raise RegistrationError(RegisterError.ALREADY_REGISTERED)
 
     if await events.slots_left(session, event) == 0:
