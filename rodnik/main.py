@@ -1,4 +1,4 @@
-"""Запуск всего в одном процессе: миграции, Telegram, API и очередь уведомлений."""
+"""Запуск всего в одном процессе: миграции, Telegram, MAX, WebApp с админкой, уведомления."""
 
 import asyncio
 import os
@@ -14,6 +14,9 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from rodnik import admin
+from rodnik.adapters.max.bot import MaxMessenger
+from rodnik.adapters.max.bot import run as run_max
+from rodnik.adapters.max.client import MaxClient
 from rodnik.adapters.telegram.bot import create_bot, create_dispatcher
 from rodnik.adapters.telegram.bot import run as run_telegram
 from rodnik.adapters.telegram.messenger import TelegramMessenger
@@ -70,12 +73,23 @@ async def main(settings: Settings) -> None:
     session_maker = make_session_maker(settings.DB_URL)
     bot = create_bot(settings)
     dp = create_dispatcher(settings, session_maker)
-    messengers = {Channel.TELEGRAM: TelegramMessenger(bot)}
-    await asyncio.gather(
-        run_telegram(bot, dp),
-        run_api(create_api(session_maker, settings)),
-        delivery.run_forever(session_maker, messengers),
-    )
+    messengers: dict[str, delivery.Messenger] = {Channel.TELEGRAM: TelegramMessenger(bot)}
+    tasks = [run_telegram(bot, dp), run_api(create_api(session_maker, settings))]
+
+    max_client = None
+    if settings.MAX_BOT_TOKEN:
+        max_client = MaxClient(settings.MAX_BOT_TOKEN)
+        messengers[Channel.MAX] = MaxMessenger(max_client)
+        tasks.append(run_max(settings, session_maker, max_client))
+    else:
+        logger.warning("MAX-бот не запущен: задайте MAX_BOT_TOKEN")
+
+    tasks.append(delivery.run_forever(session_maker, messengers))
+    try:
+        await asyncio.gather(*tasks)
+    finally:
+        if max_client is not None:
+            await max_client.close()
 
 
 if __name__ == "__main__":
