@@ -17,6 +17,7 @@ dependencies = [
     "sqladmin==0.24.0",
     "itsdangerous==2.2.0",
     "httpx==0.28.1",
+    "gspread==6.2.1",
 ]
 
 [dependency-groups]
@@ -60,4 +61,6 @@ forbidden_modules = [
     "aiogram",
     "fastapi",
     "sqladmin",
+    "rodnik.sheets",
+    "gspread",
 ]
