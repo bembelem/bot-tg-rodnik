@@ -32,6 +32,7 @@ class RegisterError(StrEnum):
     NO_CONSENT = "no_consent"
     BAD_AGE = "bad_age"
     AGE_OUT_OF_RANGE = "age_out_of_range"
+    BAD_NAME = "bad_name"
 
 
 @dataclass(frozen=True)
@@ -50,6 +51,40 @@ def normalize_phone(raw: str) -> str | None:
     if len(digits) != 10:
         return None
     return "+7" + digits
+
+
+_NAME_WORD = re.compile(r"[A-Za-zА-Яа-яЁё]+(?:[-'’][A-Za-zА-Яа-яЁё]+)*")
+
+
+def _capitalize(part: str) -> str:
+    # смешанный регистр (МакДональд) оставляем как написали
+    if part.islower() or part.isupper():
+        part = part.lower()
+    return part[:1].upper() + part[1:]
+
+
+def normalize_name(raw: str) -> str | None:
+    """ФИО с заглавных букв или None, если это не похоже на ФИО.
+
+    Только буквы, пробелы, дефис и апостроф: «анна-мария иванова» -> «Анна-Мария Иванова».
+    """
+    words = raw.split()
+    if not words or not all(_NAME_WORD.fullmatch(w) for w in words):
+        return None
+    if sum(c.isalpha() for c in raw) < 2:
+        return None
+    return " ".join("-".join(_capitalize(p) for p in w.split("-")) for w in words)[:256]
+
+
+def is_full_name(name: str) -> bool:
+    """Фамилия и имя: хотя бы два слова. Проверяют экраны, ядро не требует."""
+    return len(name.split()) >= 2
+
+
+def full_name(raw: str) -> str | None:
+    """ФИО для экранов: нормализованное и из двух слов или None."""
+    name = normalize_name(raw)
+    return name if name and is_full_name(name) else None
 
 
 class RegistrationError(Exception):
@@ -91,9 +126,11 @@ async def register(
         raise ValueError("нужен ровно один из child_id и participant_name")
     if not consent:
         raise RegistrationError(RegisterError.NO_CONSENT)
-    guardian_name = guardian.name.strip()
-    if not guardian_name:
+    if not guardian.name.strip():
         raise RegistrationError(RegisterError.NO_GUARDIAN)
+    guardian_name = normalize_name(guardian.name)
+    if guardian_name is None:
+        raise RegistrationError(RegisterError.BAD_NAME)
     guardian_phone = normalize_phone(guardian.phone)
     if guardian_phone is None:
         raise RegistrationError(RegisterError.BAD_PHONE)
@@ -123,7 +160,9 @@ async def register(
             )
         )
     else:
-        participant_name = participant_name.strip()
+        participant_name = normalize_name(participant_name)
+        if participant_name is None:
+            raise RegistrationError(RegisterError.BAD_NAME)
         participant = participant_name
         # сравниваем в Python: lower() в SQLite не понимает кириллицу
         names = await session.scalars(
@@ -138,7 +177,9 @@ async def register(
         raise RegistrationError(RegisterError.ALREADY_REGISTERED)
 
     # сопровождающие родители только на сменах с родителями, не больше двух
-    going = [" ".join(c.split())[:256] for c in companions if c and c.strip()]
+    going = [normalize_name(c) for c in companions if c and c.strip()]
+    if None in going:
+        raise RegistrationError(RegisterError.BAD_NAME)
     if not event.with_parents:
         going = []
     if len(going) > 2:

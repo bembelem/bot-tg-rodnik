@@ -14,7 +14,12 @@ from rodnik.core.models import Account, Channel, Event, EventKind, RegistrationS
 from rodnik.core.services import accounts, events, linking, notifications, registrations
 from rodnik.core.services.accounts import Recipient
 from rodnik.core.services.linking import LinkResult
-from rodnik.core.services.registrations import Guardian, RegisterError, RegistrationError
+from rodnik.core.services.registrations import (
+    Guardian,
+    RegisterError,
+    RegistrationError,
+    full_name,
+)
 
 CHANNEL_LABELS = {Channel.TELEGRAM: "Telegram", Channel.MAX: "MAX"}
 SKIP = {"—", "-", "–"}
@@ -298,9 +303,10 @@ class Handlers:
         return self._ask_age(form)
 
     async def input_name(self, ctx: Ctx, form: Form, text: str) -> Screen:
-        if len(text) < 2:
-            return Screen("Напишите имя и фамилию участника.")
-        form.data["participant"] = text[:256]
+        name = full_name(text)
+        if name is None:
+            return Screen(core_texts.NAME_HINT)
+        form.data["participant"] = name
         return self._ask_age(form)
 
     def _ask_age(self, form: Form) -> Screen:
@@ -335,10 +341,10 @@ class Handlers:
         return await self._ask_contact(ctx, form)
 
     async def input_companions(self, ctx: Ctx, form: Form, text: str) -> Screen:
-        name = " ".join(text.split())
-        if len(name) < 2:
+        name = full_name(text)
+        if name is None:
             return Screen(texts.COMPANIONS_BAD_NAME, [[button(texts.ONE_PARENT, "alone")]])
-        form.data["companions"] = [name[:256]]
+        form.data["companions"] = [name]
         return await self._ask_contact(ctx, form)
 
     async def cb_alone(self, ctx: Ctx) -> Screen:
@@ -393,9 +399,10 @@ class Handlers:
         return self._ask_contact_name(form)
 
     async def input_guardian_name(self, ctx: Ctx, form: Form, text: str) -> Screen:
-        if len(text) < 2:
-            return Screen(texts.REGISTER_ERRORS[RegisterError.NO_GUARDIAN])
-        form.data["guardian_name"] = text[:256]
+        name = full_name(text)
+        if name is None:
+            return Screen(core_texts.NAME_HINT)
+        form.data["guardian_name"] = name
         form.step = "phone"
         if not form.data["shift"]:
             return Screen("Ваш телефон, например +7 900 123-45-67.")

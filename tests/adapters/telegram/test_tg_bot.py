@@ -133,14 +133,14 @@ async def test_shift_who_has_no_other_option(parent, event_id):
 
 async def test_teen_submits_with_parent_contact(parent, event_id, session_maker):
     await parent.send("/start")
-    asked = await fill_shift(parent, event_id, "participant", "Петя <Иванов>")
+    asked = await fill_shift(parent, event_id, "participant", "петя иванов")
     assert "ФИО родителя" in texts_of(asked)
     assert "позвонит" in texts_of(asked)
 
     await parent.send("Анна Иванова")
     assert "Телефон не похож" in texts_of(await parent.send("позвоните маме"))
     summary = texts_of(await parent.send("8 900 123 45 67"))
-    assert "Петя &lt;Иванов&gt;" in summary
+    assert "Петя Иванов" in summary
     assert "Летняя &lt;смена&gt;" in summary
     assert "Город" not in summary
 
@@ -151,7 +151,7 @@ async def test_teen_submits_with_parent_contact(parent, event_id, session_maker)
     assert f"register_event_{event_id}" in buttons_of(done)
     async with session_maker() as s:
         reg = await s.scalar(select(Registration))
-        assert reg.participant_name == "Петя <Иванов>"
+        assert reg.participant_name == "Петя Иванов"
         assert reg.submitted_by == Submitter.PARTICIPANT
         assert (reg.guardian_name, reg.guardian_phone) == ("Анна Иванова", "+79001234567")
         assert (reg.age_at_start, reg.city, reg.first_time) == (13, None, True)
@@ -239,14 +239,14 @@ async def test_event_manual_contact(parent, hike_id, session_maker):
     asked = await parent.click(f"register_event_{hike_id}")
     assert "ФИО" in texts_of(asked) or "отчество" in texts_of(asked)
 
-    await parent.send("Иван <Петров>")
+    await parent.send("ИВАН ПЕТРОВ")
     summary = texts_of(await parent.send("+7 900 111-22-33"))
-    assert "Иван &lt;Петров&gt;" in summary
+    assert "Иван Петров" in summary
     await parent.click("reg_consent")
 
     async with session_maker() as s:
         reg = await s.scalar(select(Registration))
-        assert (reg.participant_name, reg.guardian_phone) == ("Иван <Петров>", "+79001112233")
+        assert (reg.participant_name, reg.guardian_phone) == ("Иван Петров", "+79001112233")
 
 
 async def test_my_registrations_show_kind(parent, hike_id, session_maker):
@@ -402,20 +402,20 @@ async def test_family_shift_with_second_parent(parent, family_id, session_maker)
     assert "второй родитель" in texts_of(asked)
     assert "reg_alone" in buttons_of(asked)
 
-    contact = await parent.send("Олег <Иванов>")
+    contact = await parent.send("олег иванов")
     assert "ФИО родителя" in texts_of(contact)
     await parent.send("Анна Иванова")
     summary = texts_of(await parent.send("8 900 123 45 67"))
-    assert "Едут с ребенком: Анна Иванова, Олег &lt;Иванов&gt;" in summary
+    assert "Едут с ребенком: Анна Иванова, Олег Иванов" in summary
     await parent.click("reg_consent")
 
     async with session_maker() as s:
         reg = await s.scalar(select(Registration))
-        assert (reg.companion1, reg.companion2) == ("Анна Иванова", "Олег <Иванов>")
+        assert (reg.companion1, reg.companion2) == ("Анна Иванова", "Олег Иванов")
         assert reg.seats == 3
 
     detail = texts_of(await parent.click(f"reg_detail_{reg.id}"))
-    assert "Едут с ребенком: Анна Иванова, Олег &lt;Иванов&gt;" in detail
+    assert "Едут с ребенком: Анна Иванова, Олег Иванов" in detail
 
 
 async def test_family_shift_one_parent(parent, family_id, session_maker):
