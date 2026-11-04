@@ -1,13 +1,13 @@
 meta:
-  environment: python
+  environment: docker
   toolchain:
-    name: pip
-    version: "3.13"
+    name: docker
+    version: latest
 
 build:
-  requirementsPath: requirements.txt
+  dockerfile: Dockerfile
+  skip: false
 
 run:
   persistenceMount: /data
   containerPort: 8000
-  command: python3 -u -X faulthandler main.py
