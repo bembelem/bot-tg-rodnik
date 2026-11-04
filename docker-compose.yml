@@ -9,6 +9,9 @@ services:
       DB_URL: sqlite+aiosqlite:////data/db.sqlite3
     volumes:
       - ./data:/data
+    # с российских серверов основной адрес Bot API часто недоступен, этот отвечает
+    extra_hosts:
+      - "api.telegram.org:${TELEGRAM_API_IP:-149.154.167.220}"
 
   caddy:
     image: caddy:2.8.4
