@@ -345,3 +345,17 @@ async def test_no_children_section(admin):
 
     assert "/admin/child/list" not in page.text
     assert (await admin.get("/admin/child/list")).status_code == 404
+
+
+async def test_interface_is_russian(admin):
+    index = await admin.get("/admin/")
+    listing = await admin.get("/admin/registration/list")
+    create = await admin.get("/admin/event/create")
+
+    assert "/admin/registration/list" in index.text
+    for word in ("Выйти", "Показывать по", "Действия с выбранными", "Фильтры"):
+        assert word in listing.text
+    assert "Записей пока нет" in listing.text
+    assert 'value="Save"' in create.text and ">Сохранить</button>" in create.text
+    for english in ("Logout", "/ Page", "Showing", "Apply Filter"):
+        assert english not in listing.text

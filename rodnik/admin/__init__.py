@@ -1,5 +1,7 @@
 """Веб-админка на SQLAdmin по адресу /admin."""
 
+from pathlib import Path
+
 from loguru import logger
 from sqladmin import Admin
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -14,6 +16,8 @@ from rodnik.admin.views import (
     RegistrationAdmin,
 )
 from rodnik.config import Settings
+
+TEMPLATES = Path(__file__).parent / "templates"
 
 VIEWS = (RegistrationAdmin, EventAdmin, AccountAdmin, DeliveryAdmin, IdentityAdmin)
 
@@ -37,6 +41,8 @@ def mount(
         base_url="/admin",
         title="Эколагерь «Родник»",
         authentication_backend=PasswordAuth(settings),
+        # переведенные на русский копии шаблонов SQLAdmin
+        templates_dir=str(TEMPLATES),
     )
     for view in VIEWS:
         admin.add_view(view)
