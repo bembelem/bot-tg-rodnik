@@ -31,6 +31,7 @@ class RegisterError(StrEnum):
     BAD_PHONE = "bad_phone"
     NO_CONSENT = "no_consent"
     BAD_AGE = "bad_age"
+    AGE_OUT_OF_RANGE = "age_out_of_range"
 
 
 @dataclass(frozen=True)
@@ -103,6 +104,8 @@ async def register(
         raise RegistrationError(RegisterError.EVENT_NOT_FOUND)
     if not event.is_active:
         raise RegistrationError(RegisterError.EVENT_INACTIVE)
+    if age_at_start is not None and not event.fits_age(age_at_start):
+        raise RegistrationError(RegisterError.AGE_OUT_OF_RANGE)
 
     active_on_event = (
         Registration.event_id == event_id,

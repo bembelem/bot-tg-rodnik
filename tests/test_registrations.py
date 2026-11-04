@@ -238,3 +238,17 @@ async def test_event_contact_falls_back_to_parent(session, account, event):
     contact = await registrations.last_contact(session, account.id, EventKind.EVENT)
 
     assert contact.name == "Анна Иванова"
+
+
+async def test_age_out_of_range_is_rejected(session, account):
+    kids = await events.create(session, "Детская смена", age_min=8, age_max=16)
+
+    with pytest.raises(RegistrationError) as err:
+        await registrations.register(
+            session, account.id, kids.id, participant_name="Петя", age_at_start=40, **FORM
+        )
+    assert err.value.reason == RegisterError.AGE_OUT_OF_RANGE
+    reg = await registrations.register(
+        session, account.id, kids.id, participant_name="Петя", age_at_start=16, **FORM
+    )
+    assert reg.age_at_start == 16

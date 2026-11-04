@@ -287,6 +287,12 @@ class Handlers:
         age = _int(text)
         if age is None or not 1 <= age <= 99:
             return Screen(texts.REGISTER_ERRORS[RegisterError.BAD_AGE])
+        event = await events.get(ctx.session, form.data["event_id"])
+        if event is not None and not event.fits_age(age):
+            return Screen(
+                core_texts.age_out_of_range(event) + "\n\nЕсли ошиблись, напишите возраст еще раз.",
+                [back(f"ev:{event.id}")],
+            )
         form.data["age"] = age
         form.step = "first_time"
         return Screen(

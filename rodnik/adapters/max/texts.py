@@ -78,4 +78,5 @@ REGISTER_ERRORS = {
     RegisterError.BAD_PHONE: "Телефон не похож на российский номер. Пример: +7 900 123-45-67",
     RegisterError.NO_CONSENT: "Без согласия на обработку данных заявку принять нельзя.",
     RegisterError.BAD_AGE: "Возраст должен быть числом от 1 до 99.",
+    RegisterError.AGE_OUT_OF_RANGE: "Возраст участника не подходит для этой смены.",
 }

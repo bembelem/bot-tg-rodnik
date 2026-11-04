@@ -7,7 +7,7 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;1,600&family=Nunito:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <div class="hero" id="hero">
@@ -54,7 +54,8 @@
         <div class="field" id="fAge">
           <label for="age">Возраст на начало смены</label>
           <input type="number" id="age" min="1" max="99" placeholder="10" inputmode="numeric">
-          <div class="err">Возраст числом от 1 до 99</div>
+          <div class="err" id="ageErr">Возраст числом от 1 до 99</div>
+          <div class="hint" id="ageHint"></div>
         </div>
 
         <div class="field" id="fBeen">
@@ -107,7 +108,7 @@
 
 <div class="next-bar" id="nextBar"><button class="pill" id="btnNext">Далее</button></div>
 
-<script src="art.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="art.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

@@ -57,6 +57,10 @@ def new_registration(event: Event, participant: str, reg: Registration) -> str:
     return text
 
 
+def age_out_of_range(event: Event) -> str:
+    return f"«{event.title}» для участников {event.age_range}. С этим возрастом записаться нельзя."
+
+
 CHANNEL_LABELS = {
     "telegram": "Telegram",
     "max": "MAX",
@@ -74,6 +78,7 @@ REGISTER_ERRORS = {
     "bad_phone": "Телефон не похож на российский номер. Пример: +7 900 123-45-67.",
     "no_consent": "Без согласия на обработку персональных данных заявку принять нельзя.",
     "bad_age": "Возраст укажите числом от 1 до 99.",
+    "age_out_of_range": "Возраст участника не подходит для этой смены.",
 }
 
 

@@ -464,6 +464,20 @@ async def test_admin_broadcast(bot, session_maker):
     assert await _count(session_maker, Delivery, Delivery.text == "Сбор в субботу") == 2
 
 
+async def test_age_out_of_range_is_refused_on_age_step(bot, session_maker):
+    async with session_maker() as s:
+        kids = await events.create(s, "Детская смена", age_min=8, age_max=16)
+        await s.commit()
+    await press(bot, PARENT, f"reg:{kids.id}")
+    await press(bot, PARENT, "who:g")
+    await say(bot, PARENT, "Петя Иванов")
+
+    refused = await say(bot, PARENT, "40")
+    assert "8–16 лет" in refused.text
+    # возраст можно ввести заново
+    assert "уже был" in (await say(bot, PARENT, "12")).text
+
+
 async def test_run_survives_unreachable_max_on_start(session_maker, monkeypatch):
     """Если MAX недоступен при старте, бот не роняет процесс, а переходит к polling."""
     from rodnik.adapters.max import bot as max_bot

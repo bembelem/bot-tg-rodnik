@@ -135,6 +135,12 @@ class Event(Base):
     def is_shift(self) -> bool:
         return self.kind == EventKind.SHIFT
 
+    def fits_age(self, age: int) -> bool:
+        """Возраст в границах события. Пустая граница значит без ограничения."""
+        return (self.age_min is None or age >= self.age_min) and (
+            self.age_max is None or age <= self.age_max
+        )
+
     @property
     def date_range(self) -> str:
         if self.start_date and self.end_date:

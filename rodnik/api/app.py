@@ -45,6 +45,7 @@ ERROR_TEXTS = {
     RegisterError.BAD_PHONE: "Неверный номер телефона.",
     RegisterError.NO_CONSENT: "Без согласия на обработку данных заявку принять нельзя.",
     RegisterError.BAD_AGE: "Проверьте возраст участника.",
+    RegisterError.AGE_OUT_OF_RANGE: "Возраст участника не подходит для этой смены.",
 }
 
 
@@ -56,6 +57,8 @@ class ShiftOut(BaseModel):
     description: str | None
     price: int
     ages: str | None
+    ageMin: int | None
+    ageMax: int | None
     # None: без ограничений
     slotsLeft: int | None
 
@@ -145,6 +148,8 @@ def _event_out(event: Event, slots_left: int | None) -> ShiftOut:
         description=event.description,
         price=event.price,
         ages=ages,
+        ageMin=event.age_min,
+        ageMax=event.age_max,
         slotsLeft=slots_left,
     )
 

@@ -268,3 +268,16 @@ async def test_prefill_from_previous_registration(client, shifts):
     assert (await client.post("/api/prefill", json={"telegramInitData": bad})).json()[
         "participants"
     ] == []
+
+
+async def test_age_out_of_range_via_api(client, maker):
+    async with maker() as s:
+        kids = await events.create(s, "Детская смена", age_min=8, age_max=16)
+        await s.commit()
+
+    listed = (await client.get("/api/shifts")).json()[0]
+    res = await client.post("/api/register", json=form([kids.id], age=40))
+
+    assert (listed["ageMin"], listed["ageMax"]) == (8, 16)
+    assert res.json()["success"] is False
+    assert res.json()["results"][0]["error"] == "age_out_of_range"

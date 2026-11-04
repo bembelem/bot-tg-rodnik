@@ -369,3 +369,17 @@ async def test_middleware_rolls_back_on_error(parent, session_maker, monkeypatch
 
     async with session_maker() as s:
         assert await s.scalar(select(Account)) is None
+
+
+async def test_age_out_of_range_is_refused_on_age_step(parent, session_maker):
+    async with session_maker() as s:
+        event = await events.create(s, "Детская смена", age_min=8, age_max=16)
+        await s.commit()
+    await parent.click(f"register_event_{event.id}")
+    await parent.click("reg_who_guardian")
+    await parent.send("Петя Иванов")
+
+    refused = texts_of(await parent.send("40"))
+    assert "8–16 лет" in refused
+    # возраст можно ввести заново, заявка продолжается
+    assert "уже был" in texts_of(await parent.send("12"))

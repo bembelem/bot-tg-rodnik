@@ -153,10 +153,18 @@ async def ask_age(target: Message | CallbackQuery, state: FSMContext) -> None:
 
 
 @router.message(RegForm.age, F.text)
-async def reg_age(message: Message, state: FSMContext):
+async def reg_age(message: Message, state: FSMContext, session: AsyncSession):
     text = message.text.strip()
     if not text.isdigit() or not 1 <= int(text) <= 99:
         await message.answer(texts.REGISTER_ERRORS["bad_age"], reply_markup=kbs.cancel_kb())
+        return
+    event = await events.get(session, (await state.get_data())["event_id"])
+    if event is not None and not event.fits_age(int(text)):
+        await message.answer(
+            f"❌ {escape(texts.age_out_of_range(event))}\n\n"
+            "Если ошиблись, напишите возраст еще раз.",
+            reply_markup=kbs.cancel_kb(),
+        )
         return
     await state.update_data(age_at_start=int(text))
     await state.set_state(RegForm.been)

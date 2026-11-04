@@ -111,6 +111,8 @@ function openForm() {
     chosen.appendChild(chip);
   });
   $("shiftFields").hidden = !isShift();
+  ageHint();
+  if (val("age")) checkAge();
   updateLabels();
   fillContact();
   hideBanner();
@@ -190,14 +192,40 @@ function formatPhone(raw) {
   return [v.slice(0, 3), v.slice(3, 6), v.slice(6, 8), v.slice(8)].filter(Boolean).join(" ");
 }
 $("phone").addEventListener("input", function () { this.value = formatPhone(this.value); clearErr("fPhone"); });
-[["childName", "fChild"], ["age", "fAge"], ["contactName", "fName"]].forEach(([id, f]) =>
+[["childName", "fChild"], ["contactName", "fName"]].forEach(([id, f]) =>
   $(id).addEventListener("input", () => clearErr(f)));
+$("age").addEventListener("input", checkAge);
 $("contactName").addEventListener("input", () => $("prefillNote").classList.remove("visible"));
 $("consent").addEventListener("change", e => $("consentBox").classList.toggle("error", !e.target.checked));
 
 const val = id => $(id).value.trim();
 const words = s => s.split(/\s+/).filter(Boolean).length;
 const clearErr = f => $(f).classList.remove("error");
+
+const fits = (e, age) => (e.ageMin == null || age >= e.ageMin) && (e.ageMax == null || age <= e.ageMax);
+
+// текст ошибки возраста или пустая строка, если подходит
+function ageProblem() {
+  const raw = val("age");
+  if (!raw) return "Укажите возраст";
+  const age = Number(raw);
+  if (!Number.isInteger(age) || age < 1 || age > 99) return "Возраст числом от 1 до 99";
+  const bad = items.find(e => selected.has(e.id) && !fits(e, age));
+  return bad ? `«${bad.name}» для участников ${bad.ages}. С этим возрастом записаться нельзя.` : "";
+}
+
+function checkAge() {
+  const problem = ageProblem();
+  $("ageErr").textContent = problem;
+  // пустое поле подсвечиваем только при отправке
+  if (val("age")) $("fAge").classList.toggle("error", Boolean(problem));
+  return !problem;
+}
+
+function ageHint() {
+  const limits = items.filter(e => selected.has(e.id) && e.ages).map(e => e.ages);
+  $("ageHint").textContent = limits.length ? `Возраст для выбранного: ${[...new Set(limits)].join(", ")}` : "";
+}
 
 function check(ok, field) {
   $(field).classList.toggle("error", !ok);
@@ -210,11 +238,10 @@ function validate() {
     check(val("phone").replace(/\D/g, "").length === 10, "fPhone"),
   ];
   if (isShift()) {
-    const age = Number(val("age"));
     ok.push(
       check(choice.submittedBy !== null, "fSubmitter"),
       check(words(val("childName")) >= 2, "fChild"),
-      check(Number.isInteger(age) && age >= 1 && age <= 99, "fAge"),
+      check(!ageProblem(), "fAge") && checkAge(),
       check(choice.firstTime !== null, "fBeen"),
     );
   }
