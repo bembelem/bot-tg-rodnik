@@ -140,6 +140,23 @@ async def test_admin_sees_panel(bot):
     assert "adm" in payloads(screen)
 
 
+async def test_admin_panel_has_web_admin_link(client, session_maker):
+    settings = Settings(
+        _env_file=None,
+        MAX_ADMIN_IDS=[ADMIN],
+        ADMIN_IDS=[],
+        WEBAPP_URL="https://camp.example/webapp/",
+    )
+    bot = MaxBot(client, settings, session_maker)
+
+    screen = await press(bot, ADMIN, "adm")
+
+    links = [b for row in screen.rows for b in row if b.get("type") == "link"]
+    assert links == [
+        {"type": "link", "text": "🌐 Веб-админка", "url": "https://camp.example/admin/"}
+    ]
+
+
 async def test_webapp_link_button(client, session_maker):
     settings = Settings(_env_file=None, WEBAPP_URL="https://example.test/webapp/")
     screen = await MaxBot(client, settings, session_maker).process(

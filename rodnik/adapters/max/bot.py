@@ -57,6 +57,7 @@ class MaxBot:
                     created=created,
                     admins=self.settings.admins,
                     webapp_url=self.settings.WEBAPP_URL,
+                    admin_url=self.settings.admin_url,
                 )
                 screen = await self.handlers.handle(ctx)
             await session.commit()
