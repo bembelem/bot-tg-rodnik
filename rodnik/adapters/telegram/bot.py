@@ -1,6 +1,7 @@
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
+from aiogram.exceptions import TelegramUnauthorizedError
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import BotCommand, BotCommandScopeDefault
 from loguru import logger
@@ -44,5 +45,8 @@ async def run(bot: Bot, dp: Dispatcher) -> None:
     logger.info("Telegram-бот запущен")
     try:
         await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
+    except TelegramUnauthorizedError:
+        # неверный токен: остальное (MAX, форма, админка) продолжает работать
+        logger.error("Telegram-бот остановлен: неверный BOT_TOKEN")
     finally:
         await bot.session.close()

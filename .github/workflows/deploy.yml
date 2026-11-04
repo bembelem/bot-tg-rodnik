@@ -1,0 +1,26 @@
+name: Deploy
+
+# при пуше в main обновляет бота на сервере; без секретов VPS_* шаг пропускается
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+    steps:
+      - name: Обновить и перезапустить
+        if: env.VPS_HOST != ''
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: |
+            cd ~/bot-tg-rodnik
+            git pull --ff-only
+            docker compose up -d --build
+            docker image prune -f
