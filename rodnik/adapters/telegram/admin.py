@@ -4,6 +4,7 @@ from datetime import datetime
 from html import escape
 
 from aiogram import F, Router
+from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
@@ -12,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from rodnik.adapters.telegram import admin_kbs as akbs
 from rodnik.adapters.telegram.filters import IsAdmin
 from rodnik.adapters.telegram.screens import price_text
+from rodnik.config import Settings
 from rodnik.core import texts
 from rodnik.core.models import Event, RegistrationStatus
 from rodnik.core.services import accounts, events, notifications, registrations
@@ -40,15 +42,29 @@ class Broadcast(StatesGroup):
     confirm = State()
 
 
+def panel_text(settings: Settings) -> str:
+    web = (
+        f'<a href="{escape(settings.admin_url)}">веб-админке</a>'
+        if settings.admin_url
+        else "веб-админке"
+    )
+    return (
+        "⚙️ <b>Панель управления лагерем «Родник»</b>\n\n"
+        f"Подробное управление участниками в {web}.\nВыберите раздел:"
+    )
+
+
 @router.callback_query(F.data == "admin_panel")
-async def admin_main(call: CallbackQuery, state: FSMContext):
+async def admin_main(call: CallbackQuery, state: FSMContext, settings: Settings):
     await state.clear()
     await call.answer()
-    await call.message.edit_text(
-        "⚙️ <b>Панель управления лагерем «Родник»</b>\n\n"
-        "Подробное управление участниками в веб-админке /admin.\nВыберите раздел:",
-        reply_markup=akbs.admin_main_kb(),
-    )
+    await call.message.edit_text(panel_text(settings), reply_markup=akbs.admin_main_kb())
+
+
+@router.message(Command("admin"))
+async def admin_command(message: Message, state: FSMContext, settings: Settings):
+    await state.clear()
+    await message.answer(panel_text(settings), reply_markup=akbs.admin_main_kb())
 
 
 @router.callback_query(F.data == "admin_stats")

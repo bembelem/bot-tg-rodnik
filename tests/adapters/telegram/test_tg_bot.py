@@ -459,3 +459,15 @@ async def test_family_shift_marked_in_list_and_card(parent, event_id, family_id)
 
     assert "Можно с родителями" in texts_of(await parent.click(f"event_{family_id}"))
     assert "Можно с родителями" not in texts_of(await parent.click(f"event_{event_id}"))
+
+
+async def test_admin_command_opens_panel_with_web_link(admin, parent, settings):
+    settings.WEBAPP_URL = "https://camp.example/webapp/"
+
+    panel = await admin.send("/admin")
+
+    assert "Панель управления" in texts_of(panel)
+    assert 'href="https://camp.example/admin/"' in texts_of(panel)
+    assert "admin_stats" in buttons_of(panel)
+    # не админу команда панель не открывает
+    assert "Панель управления лагерем" not in texts_of(await parent.send("/admin"))
