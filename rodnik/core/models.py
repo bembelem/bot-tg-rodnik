@@ -28,6 +28,11 @@ class RegistrationStatus(StrEnum):
     CANCELLED = "cancelled"
 
 
+class EventKind(StrEnum):
+    SHIFT = "shift"  # смена: записывают ребенка, нужен родитель
+    EVENT = "event"  # мероприятие: записывается сам человек
+
+
 # занимают место на событии
 ACTIVE_STATUSES = (RegistrationStatus.PENDING, RegistrationStatus.CONFIRMED)
 
@@ -109,6 +114,7 @@ class Event(Base):
 
     __tablename__ = "events"
 
+    kind: Mapped[EventKind] = mapped_column(String(16), default=EventKind.SHIFT)
     title: Mapped[str] = mapped_column(String(256))
     description: Mapped[str | None] = mapped_column(Text)
     start_date: Mapped[date | None] = mapped_column(Date)
@@ -124,6 +130,10 @@ class Event(Base):
     registrations: Mapped[list["Registration"]] = relationship(
         back_populates="event", cascade="all, delete-orphan"
     )
+
+    @property
+    def is_shift(self) -> bool:
+        return self.kind == EventKind.SHIFT
 
     @property
     def date_range(self) -> str:

@@ -66,3 +66,22 @@ def test_upgrade_and_downgrade_keep_data(tmp_path, monkeypatch):
         reg_parent = conn.execute("SELECT parent_id FROM registrations").fetchone()
     assert restored == [(1, 555), (2, -2)]
     assert reg_parent == (1,)
+
+
+def test_event_kind_defaults_to_shift(tmp_path, monkeypatch):
+    db = tmp_path / "db.sqlite3"
+    monkeypatch.setenv("DB_URL", f"sqlite+aiosqlite:///{db.as_posix()}")
+    cfg = alembic_config()
+
+    command.upgrade(cfg, "b7c1e9a2d4f0")
+    with sqlite3.connect(db) as conn:
+        conn.execute("INSERT INTO events (id, title) VALUES (1, 'Смена')")
+
+    command.upgrade(cfg, "head")
+    with sqlite3.connect(db) as conn:
+        assert conn.execute("SELECT kind FROM events").fetchall() == [("shift",)]
+
+    command.downgrade(cfg, "b7c1e9a2d4f0")
+    with sqlite3.connect(db) as conn:
+        columns = [r[1] for r in conn.execute("PRAGMA table_info(events)")]
+    assert "kind" not in columns

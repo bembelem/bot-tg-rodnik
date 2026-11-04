@@ -2,9 +2,10 @@ import pytest
 from helpers import FORM
 from sqlalchemy import select
 
-from rodnik.core.models import Channel, Delivery, RegistrationStatus
+from rodnik.core import texts
+from rodnik.core.models import Channel, Delivery, EventKind, RegistrationStatus, Submitter
 from rodnik.core.services import accounts, children, events, linking, registrations
-from rodnik.core.services.registrations import RegisterError, RegistrationError
+from rodnik.core.services.registrations import Guardian, RegisterError, RegistrationError
 
 ADMINS = {(Channel.TELEGRAM, "1")}
 
@@ -171,3 +172,42 @@ async def test_list_all_skips_cancelled_and_keeps_order(session, account, event)
 
     assert [r.id for r in regs] == [first.id, last.id]
     assert regs[1].event.title == "Осенняя смена"
+
+
+async def test_last_contact_and_past_participants(session, account, event):
+    assert await registrations.last_contact(session, account.id) is None
+    workshop = await events.create(session, "Мастер-класс", kind=EventKind.EVENT)
+    await registrations.register(session, account.id, event.id, participant_name="Петя", **FORM)
+    await registrations.register(session, account.id, event.id, participant_name="Оля", **FORM)
+    await registrations.register(
+        session,
+        account.id,
+        workshop.id,
+        participant_name="Анна Иванова",
+        guardian=Guardian("Анна Иванова", "8 911 000-00-00"),
+        submitted_by=Submitter.PARTICIPANT,
+        consent=True,
+    )
+
+    assert await registrations.last_contact(session, account.id) == Guardian(
+        "Анна Иванова", "+79110000000"
+    )
+    # только дети со смен, новые первыми
+    assert await registrations.past_participants(session, account.id) == ["Оля", "Петя"]
+
+
+async def test_event_notice_has_no_parent_warning(session, account):
+    workshop = await events.create(session, "Мастер-класс", kind=EventKind.EVENT)
+    reg = await registrations.register(
+        session,
+        account.id,
+        workshop.id,
+        participant_name="Анна Иванова",
+        guardian=Guardian("Анна Иванова", "+79110000000"),
+        submitted_by=Submitter.PARTICIPANT,
+        consent=True,
+    )
+
+    text = texts.new_registration(workshop, "Анна Иванова", reg)
+    assert "Мероприятие: Мастер-класс" in text
+    assert "не родитель" not in text

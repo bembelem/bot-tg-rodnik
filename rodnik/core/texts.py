@@ -1,6 +1,6 @@
 """Общие тексты уведомлений. Простой текст без разметки: его получают и Telegram, и MAX."""
 
-from rodnik.core.models import Event, Registration, RegistrationStatus, Submitter
+from rodnik.core.models import Event, EventKind, Registration, RegistrationStatus, Submitter
 
 STATUS_LABELS = {
     RegistrationStatus.PENDING: "⏳ Ожидает подтверждения",
@@ -35,14 +35,22 @@ SUBMITTER_LABELS = {
 }
 
 
+EVENT_KINDS = {
+    EventKind.SHIFT: "Смена",
+    EventKind.EVENT: "Мероприятие",
+}
+
+
 def new_registration(event: Event, participant: str, reg: Registration) -> str:
+    head = (
+        f"📝 Новая заявка!\n\n{EVENT_KINDS[event.kind]}: {event.title}\nУчастник: {participant}\n"
+    )
+    status = f"Статус: {STATUS_LABELS[RegistrationStatus.PENDING]}"
+    if not event.is_shift:
+        return head + f"Телефон: {reg.guardian_phone}\n" + status
     text = (
-        "📝 Новая заявка!\n\n"
-        f"Событие: {event.title}\n"
-        f"Участник: {participant}\n"
-        f"Ответственный взрослый: {reg.guardian_name}, {reg.guardian_phone}\n"
-        f"Подал: {SUBMITTER_LABELS.get(reg.submitted_by, reg.submitted_by)}\n"
-        f"Статус: {STATUS_LABELS[RegistrationStatus.PENDING]}"
+        head + f"Родитель: {reg.guardian_name}, {reg.guardian_phone}\n"
+        f"Подал: {SUBMITTER_LABELS.get(reg.submitted_by, reg.submitted_by)}\n" + status
     )
     if reg.submitted_by != Submitter.GUARDIAN:
         text += "\n\n⚠️ Заявку подал не родитель. Свяжитесь со взрослым перед подтверждением."

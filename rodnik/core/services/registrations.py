@@ -150,6 +150,35 @@ async def register(
     return reg
 
 
+async def last_contact(session: AsyncSession, account_id: int) -> Guardian | None:
+    """Контакт из последней заявки заявителя, чтобы подставить в новую."""
+    reg = await session.scalar(
+        select(Registration)
+        .where(Registration.account_id == account_id, Registration.guardian_phone.is_not(None))
+        .order_by(Registration.created_at.desc(), Registration.id.desc())
+        .limit(1)
+    )
+    if reg is None or not reg.guardian_name:
+        return None
+    return Guardian(reg.guardian_name, reg.guardian_phone)
+
+
+async def past_participants(session: AsyncSession, account_id: int) -> list[str]:
+    """Имена детей из прошлых заявок заявителя на смены, новые первыми, без повторов."""
+    regs = await session.scalars(
+        select(Registration)
+        .options(selectinload(Registration.event), selectinload(Registration.child))
+        .where(Registration.account_id == account_id)
+        .order_by(Registration.created_at.desc(), Registration.id.desc())
+    )
+    names: dict[str, str] = {}
+    for reg in regs:
+        if reg.event.is_shift:
+            name = reg.display_name.strip()
+            names.setdefault(name.casefold(), name)
+    return list(names.values())
+
+
 async def list_for_account(
     session: AsyncSession, account_id: int, include_cancelled: bool = False
 ) -> list[Registration]:

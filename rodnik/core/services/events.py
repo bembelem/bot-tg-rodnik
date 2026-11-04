@@ -4,7 +4,7 @@ from sqlalchemy import delete as sql_delete
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rodnik.core.models import ACTIVE_STATUSES, Event, Registration
+from rodnik.core.models import ACTIVE_STATUSES, Event, EventKind, Registration
 
 
 async def list_active(session: AsyncSession) -> list[Event]:
@@ -51,8 +51,10 @@ async def create(
     max_participants: int | None = None,
     age_min: int | None = None,
     age_max: int | None = None,
+    kind: EventKind = EventKind.SHIFT,
 ) -> Event:
     event = Event(
+        kind=kind,
         title=title,
         description=description,
         start_date=start_date,
