@@ -38,6 +38,7 @@ class Ctx:
     created: bool
     admins: Collection[Recipient]
     webapp_url: str
+    admin_url: str = ""
 
     async def is_admin(self) -> bool:
         return await accounts.is_admin(self.session, self.account.id, self.admins)
@@ -523,8 +524,9 @@ class Handlers:
 
     async def cb_adm_menu(self, ctx: Ctx) -> Screen:
         return Screen(
-            "⚙️ Панель управления",
+            "⚙️ Панель управления\n\nПодробное управление участниками в веб-админке.",
             [
+                *([[link("🌐 Веб-админка", ctx.admin_url)]] if ctx.admin_url else []),
                 [button("📊 Статистика", "adm:stats")],
                 [button("📅 События", "adm:events")],
                 [button("📝 Записи", "adm:regs")],

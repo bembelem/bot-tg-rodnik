@@ -35,7 +35,7 @@ def mount(
         app,
         session_maker=session_maker,
         base_url="/admin",
-        title="Родник: админка",
+        title="Эколагерь «Родник» | Панель администратора",
         authentication_backend=PasswordAuth(settings),
     )
     for view in VIEWS:
