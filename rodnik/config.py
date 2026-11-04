@@ -1,4 +1,5 @@
 from pathlib import Path
+from urllib.parse import urljoin
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -36,6 +37,11 @@ class Settings(BaseSettings):
 
     FORMAT_LOG: str = "{time:YYYY-MM-DD at HH:mm:ss} | {level} | {message}"
     LOG_ROTATION: str = "10 MB"
+
+    @property
+    def admin_url(self) -> str:
+        """Адрес веб-админки на том же сервере, что и форма. Пусто, если формы нет."""
+        return urljoin(self.WEBAPP_URL, "/admin/") if self.WEBAPP_URL else ""
 
     @property
     def admins(self) -> set[Recipient]:
