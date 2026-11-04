@@ -67,6 +67,13 @@ def _parents_mark(event: Event) -> str:
     return f" ({texts.WITH_PARENTS})" if event.with_parents else ""
 
 
+def _going_with_child(d: dict) -> list[str]:
+    """На семейной смене едет родитель из контакта и второй, если указан."""
+    if not d.get("with_parents"):
+        return []
+    return [d["guardian_name"], *d.get("companions", [])]
+
+
 def _companions_line(names: list[str]) -> str:
     return f"Едут с ребенком: {', '.join(names)}\n" if names else ""
 
@@ -324,17 +331,14 @@ class Handlers:
         form.data["first_time"] = first_time == "1"
         if form.data["with_parents"]:
             form.step = "companions"
-            return Screen(texts.ASK_COMPANIONS, [[button("Ребенок едет один", "alone")]])
+            return Screen(texts.ASK_COMPANIONS, [[button(texts.ONE_PARENT, "alone")]])
         return await self._ask_contact(ctx, form)
 
     async def input_companions(self, ctx: Ctx, form: Form, text: str) -> Screen:
-        names = [n.strip() for n in text.replace("\n", ",").split(",") if n.strip()]
-        alone = [[button("Ребенок едет один", "alone")]]
-        if len(names) > 2:
-            return Screen(texts.COMPANIONS_TOO_MANY, alone)
-        if not names or any(len(n) < 2 for n in names):
-            return Screen(texts.COMPANIONS_BAD_NAME, alone)
-        form.data["companions"] = [n[:256] for n in names]
+        name = " ".join(text.split())
+        if len(name) < 2:
+            return Screen(texts.COMPANIONS_BAD_NAME, [[button(texts.ONE_PARENT, "alone")]])
+        form.data["companions"] = [name[:256]]
         return await self._ask_contact(ctx, form)
 
     async def cb_alone(self, ctx: Ctx) -> Screen:
@@ -413,7 +417,7 @@ class Handlers:
                 f"Смена: {d['event_title']}\n"
                 f"Участник: {d['participant']}, {d['age']} лет\n"
                 f"В лагере: {first}\n"
-                + _companions_line(d.get("companions", []))
+                + _companions_line(_going_with_child(d))
                 + f"Родитель: {d['guardian_name']}, {d['guardian_phone']}"
             )
         else:
@@ -439,7 +443,7 @@ class Handlers:
                 "participant_name": d["participant"],
                 "age_at_start": d["age"],
                 "first_time": d["first_time"],
-                "companions": d.get("companions", []),
+                "companions": _going_with_child(d),
             }
         else:
             details = {"participant_name": d["guardian_name"]}

@@ -514,14 +514,13 @@ async def _to_companions(bot, event_id):
     return await press(bot, PARENT, "ft:1")
 
 
-async def test_shift_with_parents_two_companions(bot, family_shift, session_maker):
+async def test_shift_with_parents_second_parent(bot, family_shift, session_maker):
     screen = await _to_companions(bot, family_shift.id)
-    assert "ФИО родителей" in screen.text
+    assert "второй родитель" in screen.text
     assert payloads(screen) == ["alone"]
-    assert labels(screen) == ["Ребенок едет один"]
-    assert "не больше двух" in (await say(bot, PARENT, "Анна Иванова, Петр Иванов, Бабушка")).text
-    assert "хотя бы 2" in (await say(bot, PARENT, "Анна Иванова, П")).text
-    screen = await say(bot, PARENT, "Анна Иванова, Петр Иванов")
+    assert labels(screen) == ["Только один родитель"]
+    assert "второго родителя" in (await say(bot, PARENT, "П")).text
+    screen = await say(bot, PARENT, "Петр Иванов")
     assert "ФИО родителя" in screen.text
     await say(bot, PARENT, "Анна Иванова")
     screen = await say(bot, PARENT, "+7 900 000-00-00")
@@ -536,24 +535,17 @@ async def test_shift_with_parents_two_companions(bot, family_shift, session_make
     assert "Едут с ребенком: Анна Иванова, Петр Иванов" in card.text
 
 
-async def test_shift_with_parents_newline_and_alone(bot, family_shift, session_maker):
-    await _to_companions(bot, family_shift.id)
-    await say(bot, PARENT, "Анна Иванова\nПетр Иванов")
-    await say(bot, PARENT, "Анна Иванова")
-    screen = await say(bot, PARENT, "+7 900 000-00-00")
-    assert "Едут с ребенком: Анна Иванова, Петр Иванов" in screen.text
-
+async def test_shift_with_parents_one_parent(bot, family_shift, session_maker):
     await _to_companions(bot, family_shift.id)
     await press(bot, PARENT, "alone")
     await say(bot, PARENT, "Анна Иванова")
     screen = await say(bot, PARENT, "+7 900 000-00-00")
-    assert "Едут с ребенком" not in screen.text
+    assert "Едут с ребенком: Анна Иванова" in screen.text
     await press(bot, PARENT, "consent")
 
     reg = await _last_reg(session_maker)
-    assert reg.companions == []
-    card = await press(bot, PARENT, f"myreg:{reg.id}")
-    assert "Едут с ребенком" not in card.text
+    assert reg.companions == ["Анна Иванова"]
+    assert reg.seats == 2
 
 
 async def test_regular_shift_has_no_companions_step(bot, event):

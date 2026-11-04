@@ -191,7 +191,7 @@ function formatPhone(raw) {
   return [v.slice(0, 3), v.slice(3, 6), v.slice(6, 8), v.slice(8)].filter(Boolean).join(" ");
 }
 $("phone").addEventListener("input", function () { this.value = formatPhone(this.value); clearErr("fPhone"); });
-[["childName", "fChild"], ["contactName", "fName"], ["companion1", "fCompanions"], ["companion2", "fCompanions"]].forEach(([id, f]) =>
+[["childName", "fChild"], ["contactName", "fName"], ["companion2", "fCompanions"]].forEach(([id, f]) =>
   $(id).addEventListener("input", () => clearErr(f)));
 $("age").addEventListener("input", checkAge);
 $("contactName").addEventListener("input", () => $("prefillNote").classList.remove("visible"));
@@ -242,7 +242,7 @@ function validate() {
       check(words(val("childName")) >= 2, "fChild"),
       check(!ageProblem(), "fAge") && checkAge(),
       check(choice.firstTime !== null, "fBeen"),
-      check($("fCompanions").hidden || companions().every(c => words(c) >= 2), "fCompanions"),
+      check($("fCompanions").hidden || !val("companion2") || words(val("companion2")) >= 2, "fCompanions"),
     );
   }
   const consent = $("consent").checked;
@@ -252,7 +252,8 @@ function validate() {
   return valid;
 }
 
-const companions = () => ["companion1", "companion2"].map(val).filter(Boolean);
+// на семейной смене едут родитель из контакта и второй, если вписан
+const companions = () => [val("contactName"), val("companion2")].filter(Boolean);
 
 function payload() {
   const base = {
