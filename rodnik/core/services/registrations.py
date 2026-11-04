@@ -3,13 +3,20 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from enum import StrEnum
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from rodnik.core import texts
 from rodnik.core.db import utcnow
-from rodnik.core.models import Account, Registration, RegistrationStatus, Submitter
+from rodnik.core.models import (
+    Account,
+    Event,
+    EventKind,
+    Registration,
+    RegistrationStatus,
+    Submitter,
+)
 from rodnik.core.services import children, events, notifications
 from rodnik.core.services.accounts import Recipient
 
@@ -150,13 +157,27 @@ async def register(
     return reg
 
 
-async def last_contact(session: AsyncSession, account_id: int) -> Guardian | None:
-    """Контакт из последней заявки заявителя, чтобы подставить в новую."""
+async def last_contact(
+    session: AsyncSession, account_id: int, kind: EventKind | None = None
+) -> Guardian | None:
+    """Контакт из последней заявки заявителя, чтобы подставить в новую.
+
+    Для смены берем только родителя из прошлых смен. Для мероприятия нужен сам заявитель:
+    его контакт с мероприятий или со смены, где он подавал заявку как родитель.
+    """
+    query = select(Registration).where(
+        Registration.account_id == account_id, Registration.guardian_phone.is_not(None)
+    )
+    if kind is not None:
+        query = query.join(Event, Registration.event_id == Event.id)
+    if kind == EventKind.SHIFT:
+        query = query.where(Event.kind == EventKind.SHIFT)
+    elif kind == EventKind.EVENT:
+        query = query.where(
+            or_(Event.kind == EventKind.EVENT, Registration.submitted_by == Submitter.GUARDIAN)
+        )
     reg = await session.scalar(
-        select(Registration)
-        .where(Registration.account_id == account_id, Registration.guardian_phone.is_not(None))
-        .order_by(Registration.created_at.desc(), Registration.id.desc())
-        .limit(1)
+        query.order_by(Registration.created_at.desc(), Registration.id.desc()).limit(1)
     )
     if reg is None or not reg.guardian_name:
         return None

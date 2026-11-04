@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from rodnik.adapters.telegram import kbs
 from rodnik.config import Settings
+from rodnik.core import texts
 from rodnik.core.models import Account, Event
 from rodnik.core.services import accounts, events
 
@@ -40,7 +41,8 @@ async def event_card(session: AsyncSession, event: Event) -> str:
     else:
         spots = f"свободно {left} из {event.max_participants}"
     return (
-        f"📌 <b>{escape(event.title)}</b>\n\n"
+        f"📌 <b>{escape(event.title)}</b>\n"
+        f"🏷 {texts.EVENT_KINDS[event.kind]}\n\n"
         f"📝 {escape(event.description or 'Описание отсутствует')}\n\n"
         f"📅 Даты: {event.date_range}\n"
         f"👧 Возраст: {event.age_range}\n"

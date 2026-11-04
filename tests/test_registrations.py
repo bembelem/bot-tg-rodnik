@@ -211,3 +211,30 @@ async def test_event_notice_has_no_parent_warning(session, account):
     text = texts.new_registration(workshop, "Анна Иванова", reg)
     assert "Мероприятие: Мастер-класс" in text
     assert "не родитель" not in text
+
+
+async def test_last_contact_by_kind(session, account, event):
+    workshop = await events.create(session, "Мастер-класс", kind=EventKind.EVENT)
+    await registrations.register(session, account.id, event.id, participant_name="Петя", **FORM)
+    await registrations.register(
+        session,
+        account.id,
+        workshop.id,
+        participant_name="Петя Иванов",
+        guardian=Guardian("Петя Иванов", "+79110000000"),
+        submitted_by=Submitter.PARTICIPANT,
+        consent=True,
+    )
+
+    shift_contact = await registrations.last_contact(session, account.id, EventKind.SHIFT)
+    event_contact = await registrations.last_contact(session, account.id, EventKind.EVENT)
+    assert shift_contact.name == "Анна Иванова"
+    assert event_contact.name == "Петя Иванов"
+
+
+async def test_event_contact_falls_back_to_parent(session, account, event):
+    await registrations.register(session, account.id, event.id, participant_name="Петя", **FORM)
+
+    contact = await registrations.last_contact(session, account.id, EventKind.EVENT)
+
+    assert contact.name == "Анна Иванова"

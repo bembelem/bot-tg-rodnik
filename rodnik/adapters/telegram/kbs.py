@@ -8,8 +8,8 @@ from aiogram.types import (
 )
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
-from rodnik.core.models import Child, Event, Registration
-from rodnik.core.texts import STATUS_ICONS
+from rodnik.core.models import Event, Registration
+from rodnik.core.texts import EVENT_KINDS, STATUS_ICONS
 
 
 def main_kb(is_admin: bool, webapp_url: str = "") -> InlineKeyboardMarkup:
@@ -17,16 +17,15 @@ def main_kb(is_admin: bool, webapp_url: str = "") -> InlineKeyboardMarkup:
     if webapp_url:
         kb.button(text="📝 Записаться на смену", web_app=WebAppInfo(url=webapp_url))
     kb.button(text="📅 Ближайшие события", callback_data="events_list")
-    kb.button(text="👶 Мои дети", callback_data="my_children")
     kb.button(text="📋 Мои записи", callback_data="my_registrations")
     kb.button(text="👤 Мой профиль", callback_data="my_profile")
     kb.button(text="ℹ️ О лагере", callback_data="about")
     if is_admin:
         kb.button(text="⚙️ Панель управления", callback_data="admin_panel")
     if webapp_url:
-        kb.adjust(1, 2, 2, 1, 1)
+        kb.adjust(1, 2, 2, 1)
     else:
-        kb.adjust(2, 2, 1, 1)
+        kb.adjust(2, 2, 1)
     return kb.as_markup()
 
 
@@ -51,10 +50,15 @@ def faq_kb() -> InlineKeyboardMarkup:
     return kb.as_markup()
 
 
+def event_label(event: Event) -> str:
+    icon = "🏕" if event.is_shift else "🎯"
+    return f"{icon} {EVENT_KINDS[event.kind]}: {event.title}"
+
+
 def events_kb(events: list[Event]) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     for event in events:
-        kb.button(text=f"📌 {event.title}", callback_data=f"event_{event.id}")
+        kb.button(text=event_label(event), callback_data=f"event_{event.id}")
     kb.button(text="🏠 На главную", callback_data="home")
     kb.adjust(1)
     return kb.as_markup()
@@ -74,19 +78,18 @@ def event_detail_kb(event_id: int) -> InlineKeyboardMarkup:
 
 def who_kb(event_id: int) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
-    kb.button(text="👶 Своего ребенка", callback_data="reg_who_guardian")
-    kb.button(text="🙋 Себя", callback_data="reg_who_participant")
-    kb.button(text="👤 Другого человека", callback_data="reg_who_other")
+    kb.button(text="👨‍👩‍👧 Я родитель", callback_data="reg_who_guardian")
+    kb.button(text="🙋 Я сам участник", callback_data="reg_who_participant")
     kb.button(text="◀️ К событию", callback_data=f"event_{event_id}")
     kb.adjust(1)
     return kb.as_markup()
 
 
-def pick_child_kb(children: list[Child]) -> InlineKeyboardMarkup:
+def pick_name_kb(names: list[str]) -> InlineKeyboardMarkup:
+    """Дети из прошлых заявок. В callback индекс в списке из FSM."""
     kb = InlineKeyboardBuilder()
-    for child in children:
-        kb.button(text=f"👶 {child.full_name}", callback_data=f"reg_child_{child.id}")
-    kb.button(text="✍️ Ввести имя вручную", callback_data="reg_manual")
+    for i, name in enumerate(names):
+        kb.button(text=f"👶 {name}", callback_data=f"reg_name_{i}")
     kb.button(text="❌ Отмена", callback_data="cancel_fsm")
     kb.adjust(1)
     return kb.as_markup()
@@ -101,19 +104,14 @@ def been_kb() -> InlineKeyboardMarkup:
     return kb.as_markup()
 
 
-def guardian_confirm_kb() -> InlineKeyboardMarkup:
+def contact_confirm_kb(shift: bool) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
-    kb.button(text="✅ Верно", callback_data="reg_guardian_ok")
-    kb.button(text="✏️ Изменить", callback_data="reg_guardian_edit")
-    kb.button(text="❌ Отмена", callback_data="cancel_fsm")
-    kb.adjust(2, 1)
-    return kb.as_markup()
-
-
-def guardian_self_kb(name: str | None) -> InlineKeyboardMarkup:
-    kb = InlineKeyboardBuilder()
-    if name:
-        kb.button(text=f"🙋 Это я: {name}", callback_data="reg_guardian_self")
+    if shift:
+        kb.button(text="✅ Верно", callback_data="reg_contact_ok")
+        kb.button(text="✏️ Указать другого", callback_data="reg_contact_edit")
+    else:
+        kb.button(text="✅ Это я", callback_data="reg_contact_ok")
+        kb.button(text="✏️ Другие данные", callback_data="reg_contact_edit")
     kb.button(text="❌ Отмена", callback_data="cancel_fsm")
     kb.adjust(1)
     return kb.as_markup()
@@ -135,43 +133,24 @@ def consent_kb() -> InlineKeyboardMarkup:
     return kb.as_markup()
 
 
-def reg_done_kb(event_id: int) -> InlineKeyboardMarkup:
+def reg_done_kb(event_id: int, shift: bool = True) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
-    kb.button(text="➕ Записать еще одного ребенка", callback_data=f"register_event_{event_id}")
+    if shift:
+        kb.button(text="➕ Записать еще одного ребенка", callback_data=f"register_event_{event_id}")
     kb.button(text="📞 Есть вопросы", callback_data="faq_contacts")
     kb.button(text="🏠 На главную", callback_data="home")
     kb.adjust(1)
     return kb.as_markup()
 
 
-# Профиль, дети, записи
+# Профиль и записи
 
 
 def profile_kb() -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     kb.button(text="🔗 Привязать другой мессенджер", callback_data="link_create")
-    kb.button(text="👶 Мои дети", callback_data="my_children")
     kb.button(text="🏠 На главную", callback_data="home")
-    kb.adjust(1, 2)
-    return kb.as_markup()
-
-
-def children_kb(children: list[Child]) -> InlineKeyboardMarkup:
-    kb = InlineKeyboardBuilder()
-    for child in children:
-        kb.button(text=f"👶 {child.full_name}", callback_data=f"child_detail_{child.id}")
-    kb.button(text="➕ Добавить ребенка", callback_data="add_child")
-    kb.button(text="◀️ Назад", callback_data="home")
     kb.adjust(1)
-    return kb.as_markup()
-
-
-def child_detail_kb(child_id: int) -> InlineKeyboardMarkup:
-    kb = InlineKeyboardBuilder()
-    kb.button(text="🗑️ Удалить", callback_data=f"delete_child_{child_id}")
-    kb.button(text="◀️ К детям", callback_data="my_children")
-    kb.button(text="🏠 На главную", callback_data="home")
-    kb.adjust(2)
     return kb.as_markup()
 
 
@@ -179,8 +158,9 @@ def registrations_kb(regs: list[Registration]) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     for reg in regs:
         icon = STATUS_ICONS.get(reg.status, "❓")
+        kind = EVENT_KINDS[reg.event.kind].lower()
         kb.button(
-            text=f"{icon} {reg.event.title} — {reg.display_name}",
+            text=f"{icon} {reg.display_name}, {kind} «{reg.event.title}»",
             callback_data=f"reg_detail_{reg.id}",
         )
     kb.button(text="🏠 На главную", callback_data="home")
@@ -195,14 +175,6 @@ def reg_detail_kb(reg_id: int, can_cancel: bool) -> InlineKeyboardMarkup:
     kb.button(text="◀️ К записям", callback_data="my_registrations")
     kb.button(text="🏠 На главную", callback_data="home")
     kb.adjust(1)
-    return kb.as_markup()
-
-
-def confirm_kb(confirm_cb: str, cancel_cb: str = "home") -> InlineKeyboardMarkup:
-    kb = InlineKeyboardBuilder()
-    kb.button(text="✅ Подтвердить", callback_data=confirm_cb)
-    kb.button(text="❌ Отмена", callback_data=cancel_cb)
-    kb.adjust(2)
     return kb.as_markup()
 
 

@@ -12,8 +12,9 @@ from rodnik.adapters.telegram.bot import create_dispatcher
 from rodnik.adapters.telegram.messenger import TelegramMessenger
 from rodnik.config import Settings
 from rodnik.core.db import Base
-from rodnik.core.models import Account, Channel, Delivery, Registration, Submitter
-from rodnik.core.services import accounts, children, events, linking
+from rodnik.core.models import Account, Channel, Delivery, EventKind, Registration, Submitter
+from rodnik.core.services import accounts, events, linking, registrations
+from rodnik.core.services.registrations import Guardian
 
 ADMIN_ID = 1
 
@@ -49,6 +50,14 @@ async def event_id(session_maker):
 
 
 @pytest.fixture
+async def hike_id(session_maker):
+    async with session_maker() as s:
+        event = await events.create(s, "Поход <выходного дня>", kind=EventKind.EVENT)
+        await s.commit()
+        return event.id
+
+
+@pytest.fixture
 def parent(dp):
     return TgUser(dp, 100)
 
@@ -58,15 +67,30 @@ def admin(dp):
     return TgUser(dp, ADMIN_ID, "Админ")
 
 
-async def fill_until_guardian(user: TgUser, event_id: int, who: str, name: str):
+async def fill_shift(user: TgUser, event_id: int, who: str, name: str):
+    """Заявка на смену до вопроса о родителе."""
     await user.click(f"register_event_{event_id}")
     await user.click(f"reg_who_{who}")
-    if who == "guardian":
-        await user.click("reg_manual")
     await user.send(name)
     await user.send("13")
-    await user.send("Корсаков")
     return await user.click("reg_been_no")
+
+
+async def add_past_registration(session_maker, event_kind=EventKind.SHIFT):
+    """Прошлая заявка заявителя 100, чтобы бот подставил контакт и ребенка."""
+    async with session_maker() as s:
+        account, _ = await accounts.get_or_create(s, Channel.TELEGRAM, "100")
+        past = await events.create(s, "Прошлая смена", kind=event_kind)
+        await registrations.register(
+            s,
+            account.id,
+            past.id,
+            guardian=Guardian("Анна Иванова", "+79001234567"),
+            submitted_by=Submitter.GUARDIAN,
+            consent=True,
+            participant_name="Маша Иванова",
+        )
+        await s.commit()
 
 
 async def test_start_registers_account_and_shows_menu(parent, session_maker):
@@ -74,24 +98,51 @@ async def test_start_registers_account_and_shows_menu(parent, session_maker):
 
     assert "Добро пожаловать" in texts_of(sent)
     assert "admin_panel" not in buttons_of(sent)
+    assert "my_children" not in buttons_of(sent)
+    assert "my_registrations" in buttons_of(sent)
     async with session_maker() as s:
         assert await accounts.get_by_identity(s, Channel.TELEGRAM, "100") is not None
+
+
+async def test_profile_has_no_children(parent):
+    await parent.send("/start")
+    sent = await parent.click("my_profile")
+
+    assert "my_children" not in buttons_of(sent)
+    assert "Детей" not in texts_of(sent)
 
 
 async def test_admin_sees_panel(admin):
     assert "admin_panel" in buttons_of(await admin.send("/start"))
 
 
+async def test_events_show_kind(parent, event_id, hike_id):
+    listed = await parent.click("events_list")
+    assert "Смена" in str(listed) and "Мероприятие" in str(listed)
+
+    assert "Мероприятие" in texts_of(await parent.click(f"event_{hike_id}"))
+
+
+async def test_shift_who_has_no_other_option(parent, event_id):
+    sent = await parent.click(f"register_event_{event_id}")
+
+    assert "Кто заполняет заявку?" in texts_of(sent)
+    assert {"reg_who_guardian", "reg_who_participant"} <= set(buttons_of(sent))
+    assert "reg_who_other" not in buttons_of(sent)
+
+
 async def test_teen_submits_with_parent_contact(parent, event_id, session_maker):
     await parent.send("/start")
-    asked = await fill_until_guardian(parent, event_id, "participant", "Петя <Иванов>")
+    asked = await fill_shift(parent, event_id, "participant", "Петя <Иванов>")
     assert "ФИО родителя" in texts_of(asked)
+    assert "позвонит" in texts_of(asked)
 
     await parent.send("Анна Иванова")
     assert "Телефон не похож" in texts_of(await parent.send("позвоните маме"))
     summary = texts_of(await parent.send("8 900 123 45 67"))
     assert "Петя &lt;Иванов&gt;" in summary
     assert "Летняя &lt;смена&gt;" in summary
+    assert "Город" not in summary
 
     done = await parent.click("reg_consent")
 
@@ -103,16 +154,16 @@ async def test_teen_submits_with_parent_contact(parent, event_id, session_maker)
         assert reg.participant_name == "Петя <Иванов>"
         assert reg.submitted_by == Submitter.PARTICIPANT
         assert (reg.guardian_name, reg.guardian_phone) == ("Анна Иванова", "+79001234567")
-        assert (reg.age_at_start, reg.city, reg.first_time) == (13, "Корсаков", True)
+        assert (reg.age_at_start, reg.city, reg.first_time) == (13, None, True)
         assert reg.consent_at is not None
         admin_note = await s.scalar(select(Delivery).where(Delivery.external_id == "1"))
         assert "не родитель" in admin_note.text
 
 
-async def test_parent_phone_is_saved_and_offered_next_time(parent, event_id, session_maker):
+async def test_parent_shift_saves_phone_then_prefills(parent, event_id, session_maker):
     await parent.send("/start")
-    await fill_until_guardian(parent, event_id, "guardian", "Петя Иванов")
-    await parent.click("reg_guardian_self")
+    await fill_shift(parent, event_id, "guardian", "Петя Иванов")
+    await parent.send("Анна Иванова")
     await parent.share_contact("+79001234567")
     await parent.click("reg_consent")
 
@@ -122,21 +173,98 @@ async def test_parent_phone_is_saved_and_offered_next_time(parent, event_id, ses
         second = await events.create(s, "Осенняя смена")
         await s.commit()
 
-    asked = await fill_until_guardian(parent, second.id, "guardian", "Маша Иванова")
-    assert "Анна, +79001234567" in texts_of(asked)
-    assert "Верно?" in texts_of(asked)
-    await parent.click("reg_guardian_ok")
+    await parent.click(f"register_event_{second.id}")
+    picked = await parent.click("reg_who_guardian")
+    assert "Петя Иванов" in str(picked)
+    assert "reg_name_0" in buttons_of(picked)
+    await parent.click("reg_name_0")
+    await parent.send("12")
+    asked = await parent.click("reg_been_yes")
+    assert "Анна Иванова, +79001234567" in texts_of(asked)
+    assert {"reg_contact_ok", "reg_contact_edit"} <= set(buttons_of(asked))
+    await parent.click("reg_contact_ok")
     await parent.click("reg_consent")
 
     async with session_maker() as s:
         regs = list(await s.scalars(select(Registration).order_by(Registration.id)))
+        assert [r.participant_name for r in regs] == ["Петя Иванов", "Петя Иванов"]
         assert [r.guardian_phone for r in regs] == ["+79001234567", "+79001234567"]
+        assert regs[1].submitted_by == Submitter.GUARDIAN
+        assert (regs[1].age_at_start, regs[1].first_time) == (12, False)
+
+
+async def test_parent_can_change_prefilled_contact(parent, event_id, session_maker):
+    await add_past_registration(session_maker)
+    await fill_shift(parent, event_id, "guardian", "Коля Иванов")
+    await parent.click("reg_contact_edit")
+    await parent.send("Олег Иванов")
+    await parent.send("+79007654321")
+    await parent.click("reg_consent")
+
+    async with session_maker() as s:
+        reg = await s.scalar(select(Registration).where(Registration.event_id == event_id))
+        assert (reg.guardian_name, reg.guardian_phone) == ("Олег Иванов", "+79007654321")
+
+
+async def test_bad_name_index_is_rejected(parent, event_id, session_maker):
+    await parent.click(f"register_event_{event_id}")
+    await parent.click("reg_who_guardian")
+
+    sent = await parent.click("reg_name_5")
+
+    alert = next(r for r in sent if isinstance(r, AnswerCallbackQuery))
+    assert alert.show_alert
+
+
+async def test_event_with_prefilled_contact(parent, hike_id, session_maker):
+    await add_past_registration(session_maker)
+
+    asked = await parent.click(f"register_event_{hike_id}")
+    assert "Записать: <b>Анна Иванова, +79001234567</b>?" in texts_of(asked)
+    summary = texts_of(await parent.click("reg_contact_ok"))
+    assert "Поход &lt;выходного дня&gt;" in summary
+    done = await parent.click("reg_consent")
+
+    assert "Администратор свяжется с вами" in texts_of(done)
+    assert "собеседование" not in texts_of(done)
+    assert f"register_event_{hike_id}" not in buttons_of(done)
+    async with session_maker() as s:
+        reg = await s.scalar(select(Registration).where(Registration.event_id == hike_id))
+        assert reg.participant_name == reg.guardian_name == "Анна Иванова"
+        assert reg.submitted_by == Submitter.PARTICIPANT
+        assert (reg.age_at_start, reg.city, reg.first_time) == (None, None, None)
+
+
+async def test_event_manual_contact(parent, hike_id, session_maker):
+    asked = await parent.click(f"register_event_{hike_id}")
+    assert "ФИО" in texts_of(asked) or "отчество" in texts_of(asked)
+
+    await parent.send("Иван <Петров>")
+    summary = texts_of(await parent.send("+7 900 111-22-33"))
+    assert "Иван &lt;Петров&gt;" in summary
+    await parent.click("reg_consent")
+
+    async with session_maker() as s:
+        reg = await s.scalar(select(Registration))
+        assert (reg.participant_name, reg.guardian_phone) == ("Иван <Петров>", "+79001112233")
+
+
+async def test_my_registrations_show_kind(parent, hike_id, session_maker):
+    await parent.click(f"register_event_{hike_id}")
+    await parent.send("Иван Петров")
+    await parent.send("+79001112233")
+    await parent.click("reg_consent")
+    async with session_maker() as s:
+        reg_id = await s.scalar(select(Registration.id))
+
+    assert "мероприятие" in str(await parent.click("my_registrations"))
+    assert "Мероприятие" in texts_of(await parent.click(f"reg_detail_{reg_id}"))
 
 
 async def test_full_event_shows_clear_error(dp, parent, event_id):
     other = TgUser(dp, 200, "Ольга")
-    await fill_until_guardian(parent, event_id, "other", "Петя Иванов")
-    await fill_until_guardian(other, event_id, "other", "Вася Петров")
+    await fill_shift(parent, event_id, "participant", "Петя Иванов")
+    await fill_shift(other, event_id, "participant", "Вася Петров")
     for applicant in (parent, other):
         await applicant.send("Анна Иванова")
         await applicant.send("+79001234567")
@@ -145,22 +273,6 @@ async def test_full_event_shows_clear_error(dp, parent, event_id):
     rejected = await other.click("reg_consent")
 
     assert "свободных мест не осталось" in texts_of(rejected)
-
-
-async def test_foreign_child_cannot_be_picked(settings, session_maker, parent, event_id):
-    async with session_maker() as s:
-        stranger, _ = await accounts.get_or_create(s, Channel.TELEGRAM, "300")
-        kid = await children.add(s, stranger.id, "Чужой", "Ребенок")
-        await s.commit()
-    await parent.click(f"register_event_{event_id}")
-    await parent.click("reg_who_guardian")
-
-    sent = await parent.click(f"reg_child_{kid.id}")
-
-    alert = next(r for r in sent if isinstance(r, AnswerCallbackQuery))
-    assert alert.show_alert and "не найден" in alert.text
-    async with session_maker() as s:
-        assert await children.get_owned(s, stranger.id, kid.id) is not None
 
 
 async def test_link_command(settings, session_maker, parent):
@@ -193,7 +305,7 @@ async def test_non_admin_cannot_open_panel(parent):
 
 
 async def test_admin_status_change_notifies_applicant(admin, parent, event_id, session_maker):
-    await fill_until_guardian(parent, event_id, "other", "Петя Иванов")
+    await fill_shift(parent, event_id, "participant", "Петя Иванов")
     await parent.send("Анна Иванова")
     await parent.send("+79001234567")
     await parent.click("reg_consent")
@@ -251,9 +363,9 @@ async def test_middleware_rolls_back_on_error(parent, session_maker, monkeypatch
     async def boom(*args, **kwargs):
         raise RuntimeError("сбой")
 
-    monkeypatch.setattr(user.children, "list_for_account", boom)
+    monkeypatch.setattr(user.registrations, "list_for_account", boom)
     with pytest.raises(RuntimeError):
-        await parent.click("my_children")
+        await parent.click("my_registrations")
 
     async with session_maker() as s:
         assert await s.scalar(select(Account)) is None

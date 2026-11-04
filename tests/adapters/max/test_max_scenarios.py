@@ -8,8 +8,16 @@ from rodnik.adapters.max.bot import MaxBot
 from rodnik.adapters.max.updates import Incoming, Kind, User
 from rodnik.config import Settings
 from rodnik.core.db import Base, make_session_maker
-from rodnik.core.models import Channel, Delivery, Registration, RegistrationStatus, Submitter
-from rodnik.core.services import accounts, children, events, linking
+from rodnik.core.models import (
+    Channel,
+    Delivery,
+    EventKind,
+    Registration,
+    RegistrationStatus,
+    Submitter,
+)
+from rodnik.core.services import accounts, events, linking, registrations
+from rodnik.core.services.registrations import Guardian
 
 ADMIN = 1
 PARENT = 42
@@ -58,6 +66,14 @@ async def event(session_maker):
         return ev
 
 
+@pytest.fixture
+async def meetup(session_maker):
+    async with session_maker() as s:
+        ev = await events.create(s, "Субботник", kind=EventKind.EVENT)
+        await s.commit()
+        return ev
+
+
 def user(user_id: int) -> User:
     return User(user_id, first_name="Анна" if user_id == PARENT else "Тест", last_name="Иванова")
 
@@ -76,13 +92,37 @@ def payloads(screen):
     return [b.get("payload") for row in screen.rows for b in row]
 
 
+def labels(screen):
+    return [b["text"] for row in screen.rows for b in row]
+
+
+async def past_registration(session_maker, user_id=PARENT):
+    """Прошлая заявка на смену: из нее берутся контакт и имя ребенка."""
+    async with session_maker() as s:
+        acc, _ = await accounts.get_or_create(s, Channel.MAX, str(user_id), first_name="Анна")
+        old = await events.create(s, "Прошлая смена")
+        await registrations.register(
+            s,
+            acc.id,
+            old.id,
+            guardian=Guardian("Анна Иванова", "+79001234567"),
+            submitted_by=Submitter.GUARDIAN,
+            consent=True,
+            participant_name="Петя Иванов",
+            age_at_start=9,
+        )
+        await s.commit()
+
+
 # 1. старт
 
 
 async def test_start_registers_and_shows_menu(bot, client, session_maker):
     screen = await bot.process(Incoming(Kind.START, user(PARENT)))
     assert "Лесовичок" in screen.text
-    assert {"events", "kids", "regs", "profile", "about"} <= set(payloads(screen))
+    assert {"events", "regs", "profile", "about"} <= set(payloads(screen))
+    assert "kids" not in payloads(screen)
+    assert not any("Мои дети" in t for t in labels(screen))
     assert "adm" not in payloads(screen)
     # ответ на текст и «Начать» новым сообщением в личку
     assert client.sent[0][0] == PARENT
@@ -116,7 +156,8 @@ async def test_callback_edits_same_message(bot, client):
 
 
 async def test_unknown_payload_and_text(bot):
-    assert "Не понял" in (await press(bot, PARENT, "kid:abc")).text
+    # раздела детей больше нет
+    assert "Не понял" in (await press(bot, PARENT, "kids")).text
     assert "Не понял" in (await press(bot, PARENT, "nope")).text
     assert "Не понял" in (await say(bot, PARENT, "привет")).text
 
@@ -127,6 +168,7 @@ async def test_unknown_payload_and_text(bot):
 async def test_profile_and_link_code_from_max(bot, session_maker):
     screen = await press(bot, PARENT, "profile")
     assert "Мессенджеры: MAX" in screen.text
+    assert "Детей" not in screen.text
     screen = await press(bot, PARENT, "linkcode")
     code = screen.text.split("/link ")[1].split()[0]
 
@@ -140,7 +182,6 @@ async def test_profile_and_link_code_from_max(bot, session_maker):
 async def test_link_from_telegram_code(bot, session_maker):
     async with session_maker() as s:
         tg, _ = await accounts.get_or_create(s, Channel.TELEGRAM, "500", first_name="Анна")
-        await children.add(s, tg.id, "Петя", "Иванов")
         code = await linking.create_code(s, tg.id)
         await s.commit()
 
@@ -148,50 +189,29 @@ async def test_link_from_telegram_code(bot, session_maker):
     await say(bot, PARENT, "/start")
     screen = await say(bot, PARENT, f"/link {code.lower()}")
     assert "привязан" in screen.text
-    screen = await press(bot, PARENT, "kids")
-    assert "kid:" in payloads(screen)[0]
+    screen = await press(bot, PARENT, "profile")
+    assert "Мессенджеры: MAX, Telegram" in screen.text
 
     assert "Код не подошел" in (await say(bot, PARENT, f"/link {code}")).text
     assert "/link КОД" in (await say(bot, PARENT, "/link")).text
 
 
-# 4. дети
-
-
-async def test_add_view_delete_child(bot, session_maker):
-    await press(bot, PARENT, "kidadd")
-    await say(bot, PARENT, "Петя")
-    await say(bot, PARENT, "Иванов")
-    assert "Не похоже на дату" in (await say(bot, PARENT, "32.13.2015")).text
-    await say(bot, PARENT, "15.03.2015")
-    screen = await say(bot, PARENT, "—")
-    assert "Ребенок добавлен" in screen.text
-    kid_payload = payloads(screen)[0]
-
-    card = await press(bot, PARENT, kid_payload)
-    assert "15.03.2015" in card.text
-    child_id = kid_payload.split(":")[1]
-
-    # чужой ребенок не открывается и не удаляется
-    assert "не найден" in (await press(bot, TEEN, f"kid:{child_id}")).text
-    assert "не найден" in (await press(bot, TEEN, f"kiddelok:{child_id}")).text
-
-    await press(bot, PARENT, f"kiddel:{child_id}")
-    assert "Удалено" in (await press(bot, PARENT, f"kiddelok:{child_id}")).text
-
-
 # 5. события
 
 
-async def test_events_list_and_card(bot, event):
+async def test_events_list_and_card(bot, event, meetup):
     screen = await press(bot, PARENT, "events")
-    assert payloads(screen)[0] == f"ev:{event.id}"
+    assert f"ev:{event.id}" in payloads(screen)
+    assert {"Смена: 1 смена", "Мероприятие: Субботник"} <= set(labels(screen))
     card = await press(bot, PARENT, f"ev:{event.id}")
+    assert card.text.startswith("Смена: 1 смена")
     assert "35 000 ₽" in card.text
     assert "0 из 10" in card.text
+    card = await press(bot, PARENT, f"ev:{meetup.id}")
+    assert card.text.startswith("Мероприятие: Субботник")
 
 
-# 6, 14. заявка
+# 6, 14. заявка на смену
 
 
 async def _count(session_maker, model, *where):
@@ -199,56 +219,85 @@ async def _count(session_maker, model, *where):
         return await s.scalar(select(func.count()).select_from(model).where(*where))
 
 
-async def test_parent_registers_own_child(bot, event, session_maker):
+async def _last_reg(session_maker):
     async with session_maker() as s:
-        acc, _ = await accounts.get_or_create(s, Channel.MAX, str(PARENT), first_name="Анна")
-        acc.phone = "+79001234567"
-        kid = await children.add(s, acc.id, "Петя", "Иванов")
-        await s.commit()
+        return await s.scalar(select(Registration).order_by(Registration.id.desc()))
 
-    await press(bot, PARENT, f"reg:{event.id}")
+
+async def test_parent_registers_child_with_past_data(bot, event, session_maker):
+    await past_registration(session_maker)
+
+    screen = await press(bot, PARENT, f"reg:{event.id}")
+    assert payloads(screen)[:2] == ["who:g", "who:p"]
     screen = await press(bot, PARENT, "who:g")
-    assert f"regkid:{kid.id}" in payloads(screen)
-    await press(bot, PARENT, f"regkid:{kid.id}")
+    # в payload индекс, а не имя
+    assert payloads(screen) == ["regkid:0"]
+    assert labels(screen) == ["Петя Иванов"]
+    await press(bot, PARENT, "regkid:0")
     assert "Возраст" in (await say(bot, PARENT, "сто")).text
-    await say(bot, PARENT, "10")
-    await say(bot, PARENT, "Южно-Сахалинск")
+    screen = await say(bot, PARENT, "10")
+    assert payloads(screen) == ["ft:0", "ft:1"]
     screen = await press(bot, PARENT, "ft:1")
-    assert "Верно?" in screen.text
-    await press(bot, PARENT, "gok")
-    await press(bot, PARENT, "pok")
+    assert "Родитель: Анна Иванова, +79001234567" in screen.text
+    assert payloads(screen) == ["cok", "cedit"]
+    screen = await press(bot, PARENT, "cok")
+    assert "Город" not in screen.text
+    assert "Петя Иванов, 10 лет" in screen.text
+    assert payloads(screen)[0] == "consent"
     screen = await press(bot, PARENT, "consent")
     assert "Заявка принята" in screen.text
     assert "собеседование" in screen.text
     assert f"reg:{event.id}" in payloads(screen)
 
-    async with session_maker() as s:
-        reg = await s.scalar(select(Registration))
-        assert reg.child_id == kid.id
-        assert reg.submitted_by == Submitter.GUARDIAN
-        assert (reg.age_at_start, reg.city, reg.first_time) == (10, "Южно-Сахалинск", True)
-        assert reg.guardian_phone == "+79001234567"
-        assert reg.consent_at is not None
+    reg = await _last_reg(session_maker)
+    assert reg.event_id == event.id
+    assert reg.child_id is None
+    assert reg.participant_name == "Петя Иванов"
+    assert reg.submitted_by == Submitter.GUARDIAN
+    assert (reg.age_at_start, reg.city, reg.first_time) == (10, None, True)
+    assert (reg.guardian_name, reg.guardian_phone) == ("Анна Иванова", "+79001234567")
+    assert reg.consent_at is not None
     assert await _count(session_maker, Delivery, Delivery.external_id == str(ADMIN)) == 1
 
     # того же ребенка второй раз не записать
     await press(bot, PARENT, f"reg:{event.id}")
     await press(bot, PARENT, "who:g")
-    await press(bot, PARENT, f"regkid:{kid.id}")
+    await press(bot, PARENT, "regkid:0")
     await say(bot, PARENT, "10")
-    await say(bot, PARENT, "Корсаков")
     await press(bot, PARENT, "ft:0")
-    await press(bot, PARENT, "gok")
-    await press(bot, PARENT, "pok")
+    await press(bot, PARENT, "cok")
     assert "уже записан" in (await press(bot, PARENT, "consent")).text
+
+
+async def test_parent_changes_child_and_guardian(bot, event, session_maker):
+    await past_registration(session_maker)
+    await press(bot, PARENT, f"reg:{event.id}")
+    await press(bot, PARENT, "who:g")
+    # чужой индекс не подходит
+    assert "прервалась" in (await press(bot, PARENT, "regkid:5")).text
+
+    await press(bot, PARENT, f"reg:{event.id}")
+    await press(bot, PARENT, "who:g")
+    await say(bot, PARENT, "Оля Иванова")
+    await say(bot, PARENT, "8")
+    await press(bot, PARENT, "ft:0")
+    await press(bot, PARENT, "cedit")
+    await say(bot, PARENT, "Иванов Петр")
+    await say(bot, PARENT, "+7 900 000-00-00")
+    screen = await press(bot, PARENT, "consent")
+    assert "анкету" in screen.text
+
+    reg = await _last_reg(session_maker)
+    assert (reg.participant_name, reg.first_time) == ("Оля Иванова", False)
+    assert (reg.guardian_name, reg.guardian_phone) == ("Иванов Петр", "+79000000000")
 
 
 async def test_teen_registers_self_with_parent_contact(bot, event, session_maker):
     await press(bot, TEEN, f"reg:{event.id}")
-    await press(bot, TEEN, "who:p")
+    screen = await press(bot, TEEN, "who:p")
+    assert "ваши имя и фамилию" in screen.text
     await say(bot, TEEN, "Маша Петрова")
     await say(bot, TEEN, "15")
-    await say(bot, TEEN, "Корсаков")
     screen = await press(bot, TEEN, "ft:0")
     assert "позвонит" in screen.text
     await say(bot, TEEN, "Петрова Ольга Ивановна")
@@ -281,17 +330,57 @@ async def test_no_slots(bot, session_maker):
     assert "мест больше нет" in (await press(bot, PARENT, f"reg:{ev.id}")).text
 
 
+# 6. заявка на мероприятие
+
+
+async def test_event_registration_with_past_contact(bot, meetup, session_maker):
+    await past_registration(session_maker)
+    screen = await press(bot, PARENT, f"reg:{meetup.id}")
+    assert "Записать: Анна Иванова, +79001234567?" in screen.text
+    assert labels(screen) == ["✅ Это я", "✏️ Другие данные"]
+    screen = await press(bot, PARENT, "cok")
+    assert "Мероприятие: Субботник" in screen.text
+    screen = await press(bot, PARENT, "consent")
+    assert "Заявка принята" in screen.text
+    assert "свяжется с вами" in screen.text
+    assert "собеседование" not in screen.text
+
+    reg = await _last_reg(session_maker)
+    assert reg.event_id == meetup.id
+    assert reg.participant_name == "Анна Иванова"
+    assert (reg.guardian_name, reg.guardian_phone) == ("Анна Иванова", "+79001234567")
+    assert reg.submitted_by == Submitter.PARTICIPANT
+    assert (reg.age_at_start, reg.city, reg.first_time) == (None, None, None)
+
+
+async def test_event_registration_manual(bot, meetup, session_maker):
+    screen = await press(bot, TEEN, f"reg:{meetup.id}")
+    assert "фамилию, имя и отчество" in screen.text
+    await say(bot, TEEN, "Петрова Маша")
+    await say(bot, TEEN, "8 900 111-22-33")
+    assert "свяжется с вами" in (await press(bot, TEEN, "consent")).text
+
+    # с прошлым контактом можно ввести другие данные
+    await press(bot, TEEN, f"reg:{meetup.id}")
+    await press(bot, TEEN, "cedit")
+    await say(bot, TEEN, "Петров Коля")
+    await say(bot, TEEN, "+7 900 222-33-44")
+    await press(bot, TEEN, "consent")
+
+    reg = await _last_reg(session_maker)
+    assert (reg.participant_name, reg.guardian_phone) == ("Петров Коля", "+79002223344")
+    assert await _count(session_maker, Registration, Registration.event_id == meetup.id) == 2
+
+
 # 7. мои записи
 
 
 async def test_my_registrations_and_cancel(bot, event):
     await press(bot, PARENT, f"reg:{event.id}")
-    await press(bot, PARENT, "who:o")
+    await press(bot, PARENT, "who:g")
     await say(bot, PARENT, "Коля Сидоров")
     await say(bot, PARENT, "9")
-    await say(bot, PARENT, "Холмск")
     await press(bot, PARENT, "ft:1")
-    # подает не родитель: взрослого вводят вручную, без подстановки из профиля
     await say(bot, PARENT, "Сидорова Мария")
     await say(bot, PARENT, "+7 900 000-00-00")
     await press(bot, PARENT, "consent")
@@ -299,7 +388,9 @@ async def test_my_registrations_and_cancel(bot, event):
     screen = await press(bot, PARENT, "regs")
     reg_payload = payloads(screen)[0]
     reg_id = reg_payload.split(":")[1]
-    assert "Ожидает" in (await press(bot, PARENT, reg_payload)).text
+    card = await press(bot, PARENT, reg_payload)
+    assert "Ожидает" in card.text
+    assert "Смена: 1 смена" in card.text
     # чужую запись не отменить
     assert "не найдена" in (await press(bot, TEEN, f"regcancel:{reg_id}")).text
     screen = await press(bot, PARENT, f"regcancel:{reg_id}")

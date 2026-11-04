@@ -11,7 +11,15 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from rodnik.api.app import create_app
 from rodnik.config import Settings
 from rodnik.core.db import Base
-from rodnik.core.models import Account, Channel, Delivery, Identity, Registration, Submitter
+from rodnik.core.models import (
+    Account,
+    Channel,
+    Delivery,
+    EventKind,
+    Identity,
+    Registration,
+    Submitter,
+)
 from rodnik.core.services import events
 
 TOKEN = "123:test"
@@ -199,3 +207,64 @@ async def test_teen_registers_self(client, maker, shifts):
     assert reg.submitted_by == Submitter.PARTICIPANT
     # заявитель не родитель, его данные не подставляем из взрослого
     assert account.phone is None
+
+
+async def test_list_has_kind_and_price(client, maker, shifts):
+    async with maker() as s:
+        await events.create(s, "Мастер-класс", price=500, kind=EventKind.EVENT)
+        await s.commit()
+
+    items = (await client.get("/api/shifts")).json()
+
+    assert [(i["kind"], i["price"]) for i in items][-1] == ("event", 500)
+    assert items[0]["kind"] == "shift"
+
+
+async def test_register_for_event_uses_participant_as_contact(client, maker):
+    async with maker() as s:
+        workshop = await events.create(s, "Мастер-класс", kind=EventKind.EVENT)
+        await s.commit()
+    payload = {
+        "participantName": "Анна Иванова",
+        "guardianPhone": "8 911 000-00-00",
+        "submittedBy": "guardian",
+        "age": 40,
+        "consent": True,
+        "shiftIds": [workshop.id],
+    }
+
+    res = await client.post("/api/register", json=payload)
+
+    assert res.json()["success"] is True
+    async with maker() as s:
+        reg = await s.scalar(select(Registration))
+    assert (reg.guardian_name, reg.guardian_phone) == ("Анна Иванова", "+79110000000")
+    assert reg.submitted_by == Submitter.PARTICIPANT
+    assert reg.age_at_start is None
+
+
+async def test_prefill_from_previous_registration(client, shifts):
+    _, free, _ = shifts
+    init = sign({"id": 555, "first_name": "Анна"})
+    assert (await client.post("/api/prefill", json={"telegramInitData": init})).json() == {
+        "guardianName": None,
+        "guardianPhone": None,
+        "contactName": None,
+        "contactPhone": None,
+        "participants": [],
+    }
+    await client.post("/api/register", json=form([free], telegramInitData=init))
+
+    data = (await client.post("/api/prefill", json={"telegramInitData": init})).json()
+
+    assert data == {
+        "guardianName": "Анна Иванова",
+        "guardianPhone": "+79001234567",
+        "contactName": "Анна Иванова",
+        "contactPhone": "+79001234567",
+        "participants": ["Петя Иванов"],
+    }
+    bad = sign({"id": 555}, token="999:other")
+    assert (await client.post("/api/prefill", json={"telegramInitData": bad})).json()[
+        "participants"
+    ] == []

@@ -96,7 +96,7 @@ async def registration_create_form(session_maker: async_sessionmaker) -> type[Fo
         guardian_phone = StringField("Телефон взрослого", required)
         submitted_by = SelectField(
             "Кто подал",
-            choices=[(s.value, SUBMITTER_LABELS[s]) for s in Submitter],
+            choices=[(s.value, SUBMITTER_LABELS[s]) for s in Submitter if s != Submitter.OTHER],
             default=Submitter.GUARDIAN.value,
         )
         consent = BooleanField("Согласие на обработку персональных данных получено")

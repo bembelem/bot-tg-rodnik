@@ -253,3 +253,27 @@ async def test_pages_render(admin, db):
 
     found = await admin.get("/admin/registration/list?search=8900123")
     assert "Петя Иванов" in found.text
+
+
+async def test_create_event_with_kind(admin, session_maker):
+    data = {
+        "kind": "event",
+        "title": "Мастер-класс",
+        "description": "",
+        "start_date": "",
+        "end_date": "",
+        "price": "0",
+        "max_participants": "",
+        "age_min": "",
+        "age_max": "",
+        "is_active": "y",
+        "save": "Save",
+    }
+    response = await admin.post("/admin/event/create", data=data)
+
+    assert response.status_code in (302, 303)
+    async with session_maker() as s:
+        event = await events.get(s, 1)
+    assert event.kind == "event"
+    listing = await admin.get("/admin/event/list")
+    assert "Мероприятие" in listing.text

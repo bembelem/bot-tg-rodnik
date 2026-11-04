@@ -30,6 +30,7 @@ from rodnik.core.models import (
     Child,
     Delivery,
     Event,
+    EventKind,
     Identity,
     Registration,
     RegistrationStatus,
@@ -38,7 +39,7 @@ from rodnik.core.models import (
 from rodnik.core.services import accounts, events, registrations
 from rodnik.core.services.accounts import Recipient
 from rodnik.core.services.registrations import Guardian, RegistrationError, normalize_phone
-from rodnik.core.texts import STATUS_LABELS, SUBMITTER_LABELS
+from rodnik.core.texts import EVENT_KINDS, STATUS_LABELS, SUBMITTER_LABELS
 
 DATETIME = "%d.%m.%Y %H:%M"
 
@@ -346,6 +347,7 @@ class EventAdmin(ModelView, model=Event):
 
     column_list = [
         Event.id,
+        Event.kind,
         Event.title,
         Event.start_date,
         Event.end_date,
@@ -356,6 +358,7 @@ class EventAdmin(ModelView, model=Event):
     ]
     column_details_list = [
         Event.id,
+        Event.kind,
         Event.title,
         Event.description,
         Event.start_date,
@@ -369,6 +372,7 @@ class EventAdmin(ModelView, model=Event):
     ]
     column_labels = {
         "id": "№",
+        "kind": "Тип",
         "title": "Название",
         "description": "Описание",
         "start_date": "Начало",
@@ -381,6 +385,7 @@ class EventAdmin(ModelView, model=Event):
         "created_at": "Создано",
     }
     column_formatters = {
+        "kind": lambda m, _: EVENT_KINDS.get(m.kind, m.kind),
         "max_participants": _places,
         "age_min": lambda m, _: m.age_range,
         "is_active": lambda m, _: yes_no(m.is_active),
@@ -398,6 +403,7 @@ class EventAdmin(ModelView, model=Event):
     column_filters = [YesNoFilter(Event.is_active, title="Запись открыта")]
 
     form_columns = [
+        Event.kind,
         Event.title,
         Event.description,
         Event.start_date,
@@ -408,7 +414,13 @@ class EventAdmin(ModelView, model=Event):
         Event.age_max,
         Event.is_active,
     ]
+    form_overrides = {"kind": SelectField}
     form_args = {
+        "kind": {
+            "label": "Тип",
+            "choices": [(k.value, EVENT_KINDS[k]) for k in EventKind],
+            "description": "Смена: ребенок и родитель. Мероприятие: только ФИО и телефон.",
+        },
         "max_participants": {"label": "Лимит мест", "description": "Пусто: без ограничений"},
     }
 

@@ -1,7 +1,8 @@
 """FastAPI для формы записи (Telegram Mini App).
 
-GET  /api/shifts    активные смены со свободными местами
-POST /api/register  заявка на одну или несколько смен
+GET  /api/shifts    активные смены и мероприятия со свободными местами
+POST /api/prefill   прошлый контакт и дети заявителя по подписи Telegram
+POST /api/register  заявка на одну или несколько смен или на мероприятие
 
 Приложение собирается фабрикой `create_app`, чтобы main и веб-админка подключали
 его к общему session_maker.
@@ -23,7 +24,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from rodnik.config import ROOT, Settings
-from rodnik.core.models import Account, Channel, Submitter
+from rodnik.core.models import Account, Channel, Event, EventKind, Submitter
 from rodnik.core.services import accounts, events, notifications, registrations
 from rodnik.core.services.registrations import (
     Guardian,
@@ -35,13 +36,13 @@ from rodnik.core.services.registrations import (
 WEBAPP_DIR = ROOT / "webapp"
 
 ERROR_TEXTS = {
-    RegisterError.EVENT_NOT_FOUND: "Смена не найдена.",
-    RegisterError.EVENT_INACTIVE: "Запись на смену закрыта.",
+    RegisterError.EVENT_NOT_FOUND: "Событие не найдено.",
+    RegisterError.EVENT_INACTIVE: "Запись закрыта.",
     RegisterError.CHILD_NOT_FOUND: "Участник не найден.",
-    RegisterError.ALREADY_REGISTERED: "Этот участник уже записан на смену.",
+    RegisterError.ALREADY_REGISTERED: "Этот участник уже записан.",
     RegisterError.NO_SLOTS: "Мест нет.",
-    RegisterError.NO_GUARDIAN: "Укажите ФИО ответственного взрослого.",
-    RegisterError.BAD_PHONE: "Неверный номер телефона взрослого.",
+    RegisterError.NO_GUARDIAN: "Укажите ФИО родителя.",
+    RegisterError.BAD_PHONE: "Неверный номер телефона.",
     RegisterError.NO_CONSENT: "Без согласия на обработку данных заявку принять нельзя.",
     RegisterError.BAD_AGE: "Проверьте возраст участника.",
 }
@@ -49,10 +50,28 @@ ERROR_TEXTS = {
 
 class ShiftOut(BaseModel):
     id: int
+    kind: EventKind
     name: str
     time: str
+    description: str | None
+    price: int
+    ages: str | None
     # None: без ограничений
     slotsLeft: int | None
+
+
+class PrefillIn(BaseModel):
+    telegramInitData: str
+
+
+class PrefillOut(BaseModel):
+    # родитель из прошлых смен
+    guardianName: str | None = None
+    guardianPhone: str | None = None
+    # сам заявитель из прошлых мероприятий
+    contactName: str | None = None
+    contactPhone: str | None = None
+    participants: list[str] = []
 
 
 class RegisterIn(BaseModel):
@@ -61,7 +80,8 @@ class RegisterIn(BaseModel):
     age: int | None = None
     city: str | None = Field(default=None, max_length=128)
     firstTime: bool | None = None
-    guardianName: str = Field(max_length=256)
+    # для мероприятия не нужно: контакт это сам участник
+    guardianName: str = Field(default="", max_length=256)
     guardianPhone: str = Field(max_length=32)
     consent: bool = False
     shiftIds: list[int] = Field(min_length=1)
@@ -103,14 +123,29 @@ def verify_telegram_init_data(init_data: str, bot_token: str) -> dict | None:
     return user
 
 
-def confirmation_text(participant: str, titles: list[str]) -> str:
-    shifts = "\n".join(f"• {t}" for t in titles)
+def confirmation_text(participant: str, titles: list[str], is_shift: bool = True) -> str:
+    items = "\n".join(f"• {t}" for t in titles)
+    who = "с родителем" if is_shift else "с вами"
     return (
         "✅ Заявка принята!\n\n"
         f"Участник: {participant}\n"
-        f"Смены:\n{shifts}\n\n"
-        "Администратор свяжется с ответственным взрослым для подтверждения записи. "
+        f"Запись:\n{items}\n\n"
+        f"Администратор свяжется {who} для подтверждения записи. "
         "Статус можно посмотреть в боте в разделе «Мои записи»."
+    )
+
+
+def _event_out(event: Event, slots_left: int | None) -> ShiftOut:
+    ages = None if event.age_range == "Без ограничений" else event.age_range
+    return ShiftOut(
+        id=event.id,
+        kind=event.kind,
+        name=event.title,
+        time=event.date_range,
+        description=event.description,
+        price=event.price,
+        ages=ages,
+        slotsLeft=slots_left,
     )
 
 
@@ -166,37 +201,63 @@ def create_app(
     @app.get("/api/shifts", response_model=list[ShiftOut])
     async def get_shifts(session: SessionDep):
         return [
-            ShiftOut(
-                id=e.id,
-                name=e.title,
-                time=e.date_range,
-                slotsLeft=await events.slots_left(session, e),
-            )
+            _event_out(e, await events.slots_left(session, e))
             for e in await events.list_active(session)
         ]
+
+    @app.post("/api/prefill", response_model=PrefillOut)
+    async def prefill(payload: PrefillIn, session: SessionDep):
+        user = verify_telegram_init_data(payload.telegramInitData, settings.BOT_TOKEN)
+        if user is None:
+            return PrefillOut()
+        account = await accounts.get_by_identity(session, Channel.TELEGRAM, str(user["id"]))
+        if account is None:
+            return PrefillOut()
+        guardian = await registrations.last_contact(session, account.id, EventKind.SHIFT)
+        contact = await registrations.last_contact(session, account.id, EventKind.EVENT)
+        return PrefillOut(
+            guardianName=guardian.name if guardian else None,
+            guardianPhone=guardian.phone if guardian else None,
+            contactName=contact.name if contact else None,
+            contactPhone=contact.phone if contact else None,
+            participants=await registrations.past_participants(session, account.id),
+        )
 
     @app.post("/api/register", response_model=RegisterOut)
     async def register(payload: RegisterIn, session: SessionDep):
         account = await _applicant(session, payload, settings.BOT_TOKEN)
-        guardian = Guardian(payload.guardianName, payload.guardianPhone)
 
         results: list[ShiftResult] = []
         titles: list[str] = []
+        is_shift = True
         for shift_id in dict.fromkeys(payload.shiftIds):
+            event = await events.get(session, shift_id)
+            is_shift = event is None or event.is_shift
+            # на мероприятие человек записывается сам, контакт это он же
+            form = (
+                {
+                    "guardian": Guardian(payload.guardianName, payload.guardianPhone),
+                    "submitted_by": payload.submittedBy,
+                    "age_at_start": payload.age,
+                    "city": payload.city,
+                    "first_time": payload.firstTime,
+                }
+                if is_shift
+                else {
+                    "guardian": Guardian(payload.participantName, payload.guardianPhone),
+                    "submitted_by": Submitter.PARTICIPANT,
+                }
+            )
             try:
                 reg = await registrations.register(
                     session,
                     account.id,
                     shift_id,
                     participant_name=payload.participantName,
-                    guardian=guardian,
-                    submitted_by=payload.submittedBy,
                     consent=payload.consent,
-                    age_at_start=payload.age,
-                    city=payload.city,
-                    first_time=payload.firstTime,
                     comment="Заявка через WebApp",
                     admins=settings.admins,
+                    **form,
                 )
             except RegistrationError as e:
                 results.append(
@@ -214,7 +275,9 @@ def create_app(
             return RegisterOut(success=False, created=0, results=results)
 
         await notifications.to_account(
-            session, account.id, confirmation_text(payload.participantName.strip(), titles)
+            session,
+            account.id,
+            confirmation_text(payload.participantName.strip(), titles, is_shift),
         )
         await session.commit()
         return RegisterOut(success=True, created=len(titles), results=results)

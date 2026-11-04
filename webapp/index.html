@@ -1,693 +1,113 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-<title>Запись на смену — Лагерь Родник</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Запись в «Родник»</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<style>
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-  :root {
-    --bg:            #0f1117;
-    --surface:       #1a1d27;
-    --surface-hover: #22262f;
-    --border:        #2e323c;
-    --text:          #e8eaef;
-    --text-dim:      #7a7f8e;
-    --accent:        #4f8cff;
-    --accent-glow:   rgba(79,140,255,.35);
-    --danger:        #ff5f57;
-    --success:       #34c759;
-    --radius:        14px;
-    --radius-sm:     8px;
-    --font:          'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  }
-
-  html, body {
-    height: 100%;
-    font-family: var(--font);
-    background: var(--bg);
-    color: var(--text);
-    -webkit-font-smoothing: antialiased;
-    overscroll-behavior: none;
-  }
-
-  .app {
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    max-width: 480px;
-    margin: 0 auto;
-    padding: 0 20px 40px;
-  }
-
-  /* ─── Header ─── */
-  .header {
-    padding: 48px 0 28px;
-    text-align: center;
-    position: relative;
-  }
-  .header::after {
-    content: '';
-    position: absolute;
-    bottom: 0; left: -20px; right: -20px;
-    height: 1px;
-    background: linear-gradient(90deg, transparent, var(--border), transparent);
-  }
-  .header-icon {
-    width: 52px; height: 52px;
-    margin: 0 auto 14px;
-    background: linear-gradient(135deg, var(--accent), #6e5ce7);
-    border-radius: 16px;
-    display: flex; align-items: center; justify-content: center;
-    box-shadow: 0 4px 24px var(--accent-glow);
-    font-size: 26px;
-  }
-  .header h1 { font-size: 22px; font-weight: 700; letter-spacing: -.3px; }
-  .header p  { font-size: 13px; color: var(--text-dim); margin-top: 5px; }
-
-  /* ─── Form ─── */
-  .form { margin-top: 24px; display: flex; flex-direction: column; gap: 16px; }
-
-  .field-label {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--text-dim);
-    text-transform: uppercase;
-    letter-spacing: .7px;
-    margin-bottom: 6px;
-  }
-
-  .field-input {
-    width: 100%;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 14px 16px;
-    font-size: 15px;
-    color: var(--text);
-    font-family: inherit;
-    outline: none;
-    transition: border-color .2s, box-shadow .2s;
-  }
-  .field-input::placeholder { color: var(--text-dim); }
-  .field-input:focus {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-glow);
-  }
-  .field-input.error { border-color: var(--danger); }
-
-  /* ─── Phone row ─── */
-  .phone-row { display: flex; gap: 8px; }
-  .phone-prefix {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 14px 14px;
-    font-size: 15px;
-    color: var(--text-dim);
-    white-space: nowrap;
-    display: flex; align-items: center;
-  }
-  .phone-row .field-input { flex: 1; }
-
-  /* ─── Shifts ─── */
-  .shifts-wrap {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    overflow: hidden;
-  }
-  .shifts-wrap.error { border-color: var(--danger); }
-
-  .shift-item {
-    display: flex; align-items: center; gap: 12px;
-    padding: 13px 16px;
-    cursor: pointer;
-    transition: background .15s;
-    border-bottom: 1px solid var(--border);
-    position: relative;
-    user-select: none;
-  }
-  .shift-item:last-child { border-bottom: none; }
-  .shift-item:active { background: var(--surface-hover); }
-
-  .shift-cb {
-    width: 22px; height: 22px;
-    border: 2px solid var(--border);
-    border-radius: 6px;
-    flex-shrink: 0;
-    display: flex; align-items: center; justify-content: center;
-    transition: background .2s, border-color .2s;
-  }
-  .shift-item.checked .shift-cb { background: var(--accent); border-color: var(--accent); }
-  .shift-cb svg { opacity: 0; transition: opacity .15s; }
-  .shift-item.checked .shift-cb svg { opacity: 1; }
-
-  .shift-text { flex: 1; }
-  .shift-name { font-size: 14px; font-weight: 600; }
-  .shift-time { font-size: 12px; color: var(--text-dim); margin-top: 2px; }
-
-  .shift-slots {
-    font-size: 11px; font-weight: 600;
-    padding: 3px 8px; border-radius: 20px;
-    background: rgba(52,199,89,.12); color: var(--success);
-    white-space: nowrap;
-  }
-  .shift-slots.low { background: rgba(255,95,87,.12); color: var(--danger); }
-
-  /* ─── Skeleton ─── */
-  .skeleton { display: flex; flex-direction: column; gap: 1px; }
-  .skeleton-line {
-    height: 56px; background: var(--surface);
-    animation: pulse 1.4s ease-in-out infinite;
-  }
-  @keyframes pulse { 0%,100%{opacity:.5} 50%{opacity:1} }
-
-  /* ─── Error hint ─── */
-  .err-hint {
-    font-size: 12px; color: var(--danger);
-    margin-top: 5px; min-height: 16px;
-    opacity: 0; transition: opacity .2s;
-  }
-  .err-hint.visible { opacity: 1; }
-
-  /* ─── Submit ─── */
-  .btn-submit {
-    margin-top: 8px; width: 100%; padding: 16px;
-    background: linear-gradient(135deg, var(--accent), #6e5ce7);
-    border: none; border-radius: var(--radius);
-    color: #fff; font-size: 16px; font-weight: 700;
-    font-family: inherit; cursor: pointer;
-    box-shadow: 0 4px 20px var(--accent-glow);
-    transition: transform .15s, box-shadow .15s, filter .15s;
-    position: relative; overflow: hidden;
-  }
-  .btn-submit:active { transform: scale(.97); }
-  .btn-submit:disabled { filter: brightness(.6); cursor: not-allowed; transform: none; }
-
-  .btn-submit .ripple {
-    position: absolute; border-radius: 50%;
-    background: rgba(255,255,255,.35);
-    transform: scale(0);
-    animation: ripple .55s ease-out;
-    pointer-events: none;
-  }
-  @keyframes ripple { to { transform: scale(4); opacity: 0; } }
-
-  .btn-submit .spinner {
-    display: none; width: 22px; height: 22px;
-    border: 3px solid rgba(255,255,255,.35);
-    border-top-color: #fff; border-radius: 50%;
-    animation: spin .6s linear infinite; margin: 0 auto;
-  }
-  .btn-submit.loading .spinner { display: block; }
-  .btn-submit.loading .btn-text { display: none; }
-  @keyframes spin { to { transform: rotate(360deg); } }
-
-  /* ─── Success ─── */
-  .success-screen {
-    display: none; flex-direction: column;
-    align-items: center; justify-content: center;
-    text-align: center; flex: 1; padding-top: 60px;
-    animation: fadeIn .35s ease;
-  }
-  .success-screen.visible { display: flex; }
-  @keyframes fadeIn { from{opacity:0;transform:translateY(12px)} to{opacity:1;transform:translateY(0)} }
-
-  .success-icon {
-    width: 80px; height: 80px; border-radius: 50%;
-    background: linear-gradient(135deg, var(--success), #2ecc71);
-    display: flex; align-items: center; justify-content: center;
-    box-shadow: 0 6px 32px rgba(52,199,89,.4); margin-bottom: 24px;
-  }
-  .success-icon svg { width: 40px; height: 40px; }
-  .success-screen h2 { font-size: 22px; font-weight: 700; margin-bottom: 8px; }
-  .success-screen p  { font-size: 14px; color: var(--text-dim); max-width: 280px; line-height: 1.5; }
-
-  .btn-again {
-    margin-top: 32px; padding: 12px 32px;
-    background: var(--surface); border: 1px solid var(--border);
-    border-radius: var(--radius); color: var(--text);
-    font-size: 15px; font-weight: 600; font-family: inherit;
-    cursor: pointer; transition: background .15s;
-  }
-  .btn-again:active { background: var(--surface-hover); }
-
-  /* ─── Error banner ─── */
-  .error-banner {
-    display: none;
-    background: rgba(255,95,87,.1); border: 1px solid rgba(255,95,87,.3);
-    border-radius: var(--radius-sm); padding: 10px 14px;
-    font-size: 13px; color: var(--danger); margin-top: -8px;
-  }
-  .error-banner.visible { display: block; }
-
-  /* ─── Info block (предзаполнение из Telegram) ─── */
-  .tg-info {
-    background: rgba(79,140,255,.08);
-    border: 1px solid rgba(79,140,255,.2);
-    border-radius: var(--radius-sm);
-    padding: 10px 14px;
-    font-size: 13px;
-    color: var(--text-dim);
-    display: none;
-  }
-  .tg-info.visible { display: block; }
-  .tg-info strong { color: var(--text); }
-
-  /* ─── Выбор из вариантов ─── */
-  .choice { display: flex; gap: 8px; flex-wrap: wrap; }
-  .choice button {
-    flex: 1; min-width: 90px;
-    background: var(--surface); border: 1px solid var(--border);
-    border-radius: var(--radius); padding: 12px 10px;
-    color: var(--text); font-size: 14px; font-family: inherit; cursor: pointer;
-    transition: background .15s, border-color .15s;
-  }
-  .choice button.selected { background: rgba(79,140,255,.15); border-color: var(--accent); }
-  .choice.error button { border-color: var(--danger); }
-
-  .row2 { display: flex; gap: 8px; }
-  .row2 > div { flex: 1; min-width: 0; }
-
-  .hint { font-size: 12px; color: var(--text-dim); margin-top: 6px; line-height: 1.4; }
-
-  /* ─── Согласие ─── */
-  .consent {
-    display: flex; gap: 12px; align-items: flex-start;
-    font-size: 13px; color: var(--text-dim); line-height: 1.45;
-    cursor: pointer; user-select: none;
-  }
-  .consent input { width: 20px; height: 20px; flex-shrink: 0; accent-color: var(--accent); margin-top: 1px; }
-  .consent.error { color: var(--danger); }
-</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;1,600&family=Nunito:wght@400;700&display=swap">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
-
-<div class="app">
-  <div class="header" id="header">
-    <div class="header-icon">🏕️</div>
-    <h1>Запись на смену</h1>
-    <p>Лагерь «Родник»: заполните форму и отправьте заявку</p>
-  </div>
-
-  <div class="form" id="formBlock">
-
-    <!-- Кто подает -->
-    <div>
-      <div class="field-label">Кого записываете?</div>
-      <div class="choice" id="submittedBy">
-        <button type="button" data-value="guardian">Своего ребенка</button>
-        <button type="button" data-value="participant">Себя</button>
-        <button type="button" data-value="other">Другого человека</button>
-      </div>
-      <div class="err-hint" id="errSubmittedBy">Выберите вариант</div>
-    </div>
-
-    <!-- Участник -->
-    <div>
-      <div class="field-label">Имя и фамилия участника</div>
-      <input class="field-input" id="participantName" type="text"
-             placeholder="Петр Иванов" autocomplete="off" maxlength="256" />
-      <div class="err-hint" id="errParticipant">Введите имя и фамилию</div>
-    </div>
-
-    <div class="row2">
-      <div>
-        <div class="field-label">Возраст на начало смены</div>
-        <input class="field-input" id="age" type="number" inputmode="numeric"
-               min="1" max="99" placeholder="10" />
-        <div class="err-hint" id="errAge">Число от 1 до 99</div>
-      </div>
-      <div>
-        <div class="field-label">Город</div>
-        <input class="field-input" id="city" type="text" placeholder="Тюмень"
-               autocomplete="off" maxlength="128" />
-        <div class="err-hint" id="errCity">Укажите город</div>
-      </div>
-    </div>
-
-    <div>
-      <div class="field-label">Уже был в лагере «Родник»?</div>
-      <div class="choice" id="firstTime">
-        <button type="button" data-value="false">Да</button>
-        <button type="button" data-value="true">Нет, впервые</button>
-      </div>
-      <div class="err-hint" id="errFirstTime">Выберите вариант</div>
-    </div>
-
-    <!-- Ответственный взрослый -->
-    <div>
-      <div class="field-label">ФИО ответственного взрослого</div>
-      <div class="tg-info" id="tgInfo"></div>
-      <input class="field-input" id="guardianName" type="text"
-             placeholder="Иванова Анна Сергеевна" autocomplete="off" maxlength="256" />
-      <div class="err-hint" id="errGuardian">Введите не менее двух слов</div>
-    </div>
-
-    <div>
-      <div class="field-label">Телефон ответственного взрослого</div>
-      <div class="phone-row">
-        <div class="phone-prefix">+7</div>
-        <input class="field-input" id="phone" type="tel"
-               inputmode="numeric" placeholder="999 123 45 67" maxlength="15" />
-      </div>
-      <div class="err-hint" id="errPhone">Введите 10-значный номер</div>
-      <div class="hint" id="guardianHint">
-        Администратор позвонит взрослому, чтобы подтвердить запись.
-      </div>
-    </div>
-
-    <!-- Смены -->
-    <div>
-      <div class="field-label">Выберите смену(ы)</div>
-      <div class="shifts-wrap" id="shiftsWrap">
-        <div class="skeleton" id="shiftsSkeleton">
-          <div class="skeleton-line"></div>
-          <div class="skeleton-line"></div>
-          <div class="skeleton-line"></div>
-        </div>
-      </div>
-      <div class="err-hint" id="errShifts">Выберите хотя бы одну смену</div>
-      <div class="hint">Не определились со сменой? Напишите нам в боте: «Есть вопросы».</div>
-    </div>
-
-    <!-- Согласие -->
-    <label class="consent" id="consentLabel">
-      <input type="checkbox" id="consent" />
-      <span>Согласен на обработку персональных данных участника и ответственного взрослого
-        для записи в лагерь.</span>
-    </label>
-
-    <div class="error-banner" id="errBanner"></div>
-
-    <button class="btn-submit" id="btnSubmit">
-      <span class="btn-text">Записаться</span>
-      <div class="spinner"></div>
-    </button>
-  </div>
-
-  <!-- Экран успеха -->
-  <div class="success-screen" id="successScreen">
-    <div class="success-icon">
-      <svg viewBox="0 0 24 24" fill="none" stroke="#fff"
-           stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M20 6L9 17l-5-5"/>
-      </svg>
-    </div>
-    <h2>Заявка принята!</h2>
-    <p id="successText"></p>
-    <button class="btn-again" id="btnAgain">Записать еще одного участника</button>
+<div class="hero" id="hero">
+  <div class="hero-text">
+    <div class="brand">Родник</div>
+    <div class="tagline">эколагерь</div>
   </div>
 </div>
 
-<script>
-const API_BASE = window.location.origin;
+<main class="wrap">
+  <!-- Шаг 1: выбор -->
+  <section id="stepPick">
+    <h1 class="section-title">Куда записываемся?</h1>
+    <p class="section-hint">Можно отметить несколько смен или одно мероприятие.</p>
+    <div class="cards" id="cards">
+      <div class="skeleton"></div>
+    </div>
+  </section>
 
-let shifts = [];
-let selectedIds = new Set();
-const choices = { submittedBy: null, firstTime: null };
-let tgName = "";
+  <!-- Шаг 2: форма -->
+  <section id="stepForm" hidden>
+    <button class="back" id="btnBack">← К выбору</button>
+    <div class="panel">
+      <div class="label">Вы записываетесь</div>
+      <div class="chosen" id="chosen"></div>
 
-// ══════════════════════════════════════════════════════
-//  Telegram WebApp
-// ══════════════════════════════════════════════════════
-let tgInitData = "";
-(function initTelegram() {
-  const tg = window.Telegram?.WebApp;
-  if (!tg || !tg.initData) return;
+      <div id="shiftFields">
+        <div class="field" id="fSubmitter">
+          <div class="label">Кто заполняет заявку</div>
+          <div class="seg" id="submittedBy">
+            <button type="button" data-value="guardian">Я родитель</button>
+            <button type="button" data-value="participant">Я сам участник</button>
+          </div>
+          <div class="err">Выберите вариант</div>
+        </div>
 
-  tg.expand();
-  tg.setHeaderColor?.("#0f1117");
-  tg.setBackgroundColor?.("#0f1117");
-  tg.enableClosingConfirmation?.();
+        <div class="field" id="fChild">
+          <label for="childName" id="childLabel">ФИО ребенка</label>
+          <div class="chosen" id="pastKids"></div>
+          <input type="text" id="childName" placeholder="Иванов Петр" autocomplete="off">
+          <div class="err">Напишите имя и фамилию</div>
+        </div>
 
-  tgInitData = tg.initData;
-  const user = tg.initDataUnsafe?.user;
-  if (user) tgName = [user.first_name, user.last_name].filter(Boolean).join(" ");
-})();
+        <div class="field" id="fAge">
+          <label for="age">Возраст на начало смены</label>
+          <input type="number" id="age" min="1" max="99" placeholder="10" inputmode="numeric">
+          <div class="err">Возраст числом от 1 до 99</div>
+        </div>
 
-// ══════════════════════════════════════════════════════
-//  Кто подает и Да/Нет
-// ══════════════════════════════════════════════════════
-const errOf = { submittedBy: "errSubmittedBy", firstTime: "errFirstTime" };
-
-Object.keys(choices).forEach(id => {
-  const group = document.getElementById(id);
-  group.querySelectorAll("button").forEach(btn => {
-    btn.addEventListener("click", () => {
-      group.querySelectorAll("button").forEach(b => b.classList.toggle("selected", b === btn));
-      choices[id] = btn.dataset.value;
-      clearError(id, errOf[id]);
-      if (id === "submittedBy") onSubmitterChange();
-    });
-  });
-});
-
-function onSubmitterChange() {
-  const guardianInput = document.getElementById("guardianName");
-  const info = document.getElementById("tgInfo");
-  const hint = document.getElementById("guardianHint");
-  // родитель: подставляем имя из Telegram, его можно поправить
-  if (choices.submittedBy === "guardian" && tgName && !guardianInput.value) {
-    guardianInput.value = tgName;
-    info.textContent = "Имя подставлено из Telegram, проверьте и поправьте при необходимости.";
-    info.classList.add("visible");
-  } else if (choices.submittedBy !== "guardian") {
-    if (guardianInput.value === tgName) guardianInput.value = "";
-    info.classList.remove("visible");
-  }
-  hint.textContent = choices.submittedBy === "participant"
-    ? "Укажите контакт родителя или законного представителя. Администратор позвонит ему, чтобы подтвердить запись."
-    : "Администратор позвонит взрослому, чтобы подтвердить запись.";
-}
-
-// ══════════════════════════════════════════════════════
-//  Смены
-// ══════════════════════════════════════════════════════
-async function loadShifts() {
-  try {
-    const res = await fetch(`${API_BASE}/api/shifts`);
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    shifts = await res.json();
-    renderShifts();
-  } catch (e) {
-    console.error("Не удалось загрузить смены:", e);
-    document.getElementById("shiftsSkeleton")?.remove();
-    showBanner("Не удалось загрузить список смен. Попробуйте позже.");
-  }
-}
-
-function renderShifts() {
-  const wrap = document.getElementById("shiftsWrap");
-  wrap.innerHTML = "";
-
-  if (shifts.length === 0) {
-    wrap.innerHTML = `<div style="padding:20px;text-align:center;color:var(--text-dim);font-size:14px">
-      Активных смен пока нет. Загляните позже!
-    </div>`;
-    return;
-  }
-
-  shifts.forEach(s => {
-    const unlimited = s.slotsLeft === null;
-    const isFull = s.slotsLeft === 0;
-    const isLow = !unlimited && s.slotsLeft > 0 && s.slotsLeft <= 3;
-    const slotsText = isFull ? "Мест нет" : unlimited ? "Есть места" : `${s.slotsLeft} мест`;
-
-    const item = document.createElement("div");
-    item.className = "shift-item";
-    item.innerHTML = `
-      <div class="shift-cb">
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-          <path d="M2 7.5L5.5 11L12 3.5" stroke="#fff" stroke-width="2.2"
-                stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
+        <div class="field" id="fBeen">
+          <div class="label">Уже был в «Роднике»?</div>
+          <div class="seg" id="firstTime">
+            <button type="button" data-value="false">Да</button>
+            <button type="button" data-value="true">Нет, впервые</button>
+          </div>
+          <div class="err">Выберите вариант</div>
+        </div>
       </div>
-      <div class="shift-text">
-        <div class="shift-name"></div>
-        <div class="shift-time"></div>
+
+      <div class="field" id="fName">
+        <label for="contactName" id="contactLabel">ФИО родителя</label>
+        <input type="text" id="contactName" placeholder="Иванова Анна Сергеевна" autocomplete="name">
+        <div class="err">Напишите фамилию и имя</div>
       </div>
-      <span class="shift-slots ${isFull || isLow ? 'low' : ''}"></span>
-    `;
-    item.querySelector(".shift-name").textContent = s.name;
-    item.querySelector(".shift-time").textContent = s.time;
-    item.querySelector(".shift-slots").textContent = slotsText;
 
-    if (isFull) {
-      item.style.opacity = ".4";
-      item.style.pointerEvents = "none";
-    } else {
-      item.addEventListener("click", () => toggleShift(item, s.id));
-    }
-    wrap.appendChild(item);
-  });
-}
+      <div class="field" id="fPhone">
+        <label for="phone" id="phoneLabel">Телефон родителя</label>
+        <div class="phone">
+          <span>+7</span>
+          <input type="tel" id="phone" placeholder="900 123 45 67" autocomplete="tel-national">
+        </div>
+        <div class="err">Нужно 10 цифр после +7</div>
+        <div class="hint" id="phoneHint">Администратор позвонит, чтобы подтвердить запись.</div>
+      </div>
+      <div class="note" id="prefillNote">Контакт подставлен из прошлой заявки. Проверьте, все ли верно.</div>
 
-function toggleShift(el, id) {
-  if (selectedIds.has(id)) {
-    selectedIds.delete(id);
-    el.classList.remove("checked");
-  } else {
-    selectedIds.add(id);
-    el.classList.add("checked");
-  }
-  clearError("shiftsWrap", "errShifts");
-}
+      <label class="consent" id="consentBox">
+        <input type="checkbox" id="consent">
+        <span>Согласен на обработку персональных данных для записи в лагерь.</span>
+      </label>
 
-// ══════════════════════════════════════════════════════
-//  Проверка
-// ══════════════════════════════════════════════════════
-const val = id => document.getElementById(id).value.trim();
-const words = s => s.split(/\s+/).filter(Boolean).length;
+      <div class="banner" id="banner"></div>
+      <button class="pill submit" id="btnSubmit">Отправить заявку</button>
+    </div>
+  </section>
 
-function check(ok, id, hintId) {
-  ok ? clearError(id, hintId) : showError(id, hintId);
-  return ok;
-}
+  <!-- Шаг 3: готово -->
+  <section id="stepDone" hidden>
+    <div class="panel done">
+      <div class="card-art" id="doneArt"></div>
+      <h2 class="card-title">Заявка принята!</h2>
+      <p id="doneText"></p>
+      <button class="pill" id="btnAgain">Записать еще</button>
+    </div>
+  </section>
+</main>
 
-function validate() {
-  const age = Number(val("age"));
-  const results = [
-    check(choices.submittedBy !== null, "submittedBy", "errSubmittedBy"),
-    check(words(val("participantName")) >= 2, "participantName", "errParticipant"),
-    check(Number.isInteger(age) && age >= 1 && age <= 99, "age", "errAge"),
-    check(val("city").length > 0, "city", "errCity"),
-    check(choices.firstTime !== null, "firstTime", "errFirstTime"),
-    check(words(val("guardianName")) >= 2, "guardianName", "errGuardian"),
-    check(val("phone").replace(/\D/g, "").length === 10, "phone", "errPhone"),
-    check(selectedIds.size > 0, "shiftsWrap", "errShifts"),
-  ];
-  const consent = document.getElementById("consent").checked;
-  document.getElementById("consentLabel").classList.toggle("error", !consent);
-  return results.every(Boolean) && consent;
-}
+<div class="next-bar" id="nextBar"><button class="pill" id="btnNext">Далее</button></div>
 
-function showError(id, hintId) {
-  document.getElementById(id)?.classList.add("error");
-  document.getElementById(hintId)?.classList.add("visible");
-}
-function clearError(id, hintId) {
-  document.getElementById(id)?.classList.remove("error");
-  document.getElementById(hintId)?.classList.remove("visible");
-}
-function showBanner(msg) {
-  const b = document.getElementById("errBanner");
-  b.textContent = msg;
-  b.classList.add("visible");
-}
-function hideBanner() {
-  document.getElementById("errBanner").classList.remove("visible");
-}
-
-const inputErr = {
-  participantName: "errParticipant", age: "errAge", city: "errCity",
-  guardianName: "errGuardian", phone: "errPhone",
-};
-Object.entries(inputErr).forEach(([id, hintId]) => {
-  document.getElementById(id).addEventListener("input", () => clearError(id, hintId));
-});
-document.getElementById("consent").addEventListener("change", e =>
-  document.getElementById("consentLabel").classList.toggle("error", !e.target.checked));
-
-document.getElementById("phone").addEventListener("input", function() {
-  const v = this.value.replace(/\D/g, "").slice(0, 10);
-  const parts = [v.slice(0, 3), v.slice(3, 6), v.slice(6, 8), v.slice(8)].filter(Boolean);
-  this.value = parts.join(" ");
-});
-
-// ══════════════════════════════════════════════════════
-//  Отправка
-// ══════════════════════════════════════════════════════
-const shiftName = id => shifts.find(s => s.id === id)?.name || `Смена ${id}`;
-
-document.getElementById("btnSubmit").addEventListener("click", async function(e) {
-  const btn = this;
-  const rect = btn.getBoundingClientRect();
-  const rip = document.createElement("span");
-  rip.className = "ripple";
-  const size = Math.max(rect.width, rect.height);
-  rip.style.cssText = `width:${size}px;height:${size}px;left:${e.clientX-rect.left-size/2}px;top:${e.clientY-rect.top-size/2}px`;
-  btn.appendChild(rip);
-  setTimeout(() => rip.remove(), 550);
-
-  if (!validate()) return;
-  hideBanner();
-
-  const payload = {
-    submittedBy     : choices.submittedBy,
-    participantName : val("participantName"),
-    age             : Number(val("age")),
-    city            : val("city"),
-    firstTime       : choices.firstTime === "true",
-    guardianName    : val("guardianName"),
-    guardianPhone   : "+7" + val("phone").replace(/\D/g, ""),
-    consent         : document.getElementById("consent").checked,
-    shiftIds        : [...selectedIds],
-    telegramInitData: tgInitData || undefined,
-  };
-
-  btn.classList.add("loading");
-  btn.disabled = true;
-
-  try {
-    const res = await fetch(`${API_BASE}/api/register`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) throw new Error("Не удалось отправить заявку. Проверьте поля формы.");
-    const data = await res.json();
-    const failed = data.results.filter(r => !r.ok);
-    const failedText = failed.map(r => `${shiftName(r.shiftId)}: ${r.message}`).join("\n");
-
-    if (!data.success) {
-      showBanner(failedText || "Заявку не удалось принять.");
-      return;
-    }
-    showSuccess(payload.firstTime, failedText);
-  } catch (err) {
-    console.error("Ошибка отправки:", err);
-    showBanner(err.message || "Не удалось отправить заявку. Попробуйте еще раз.");
-  } finally {
-    btn.classList.remove("loading");
-    btn.disabled = false;
-  }
-});
-
-function showSuccess(firstTime, failedText) {
-  const next = firstTime
-    ? "Для новичков следующий шаг: собеседование с участником, оформление после него. Администратор позвонит ответственному взрослому и договорится о времени."
-    : "Дальше: анкета и заявление (бланки на сайте лагеря), сканы на rodniknew@mail.ru, затем взнос. Администратор позвонит ответственному взрослому для подтверждения.";
-  const text = document.getElementById("successText");
-  text.textContent = next;
-  if (tgInitData) text.textContent += " Подтверждение придет в бот, статус в разделе «Мои записи».";
-  if (failedText) text.textContent += "\n\nНе приняты:\n" + failedText;
-  text.style.whiteSpace = "pre-line";
-
-  document.getElementById("header").style.display = "none";
-  document.getElementById("formBlock").style.display = "none";
-  document.getElementById("successScreen").classList.add("visible");
-}
-
-// ── «Записать еще одного» ──
-document.getElementById("btnAgain").addEventListener("click", () => {
-  // взрослый, город и согласие обычно те же, участника и смены выбираем заново
-  ["participantName", "age"].forEach(id => document.getElementById(id).value = "");
-  choices.firstTime = null;
-  document.querySelectorAll("#firstTime button").forEach(b => b.classList.remove("selected"));
-  selectedIds.clear();
-  document.querySelectorAll(".shift-item.checked").forEach(el => el.classList.remove("checked"));
-  hideBanner();
-  document.getElementById("header").style.display = "";
-  document.getElementById("formBlock").style.display = "";
-  document.getElementById("successScreen").classList.remove("visible");
-  loadShifts();
-});
-
-loadShifts();
-</script>
+<script src="art.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

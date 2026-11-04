@@ -10,15 +10,8 @@ from rodnik.adapters.max import texts
 from rodnik.adapters.max.keyboards import Rows, Screen, back, button, home_button, link
 from rodnik.adapters.max.updates import Incoming, Kind
 from rodnik.core import texts as core_texts
-from rodnik.core.models import Account, Channel, RegistrationStatus, Submitter
-from rodnik.core.services import (
-    accounts,
-    children,
-    events,
-    linking,
-    notifications,
-    registrations,
-)
+from rodnik.core.models import Account, Channel, Event, EventKind, RegistrationStatus, Submitter
+from rodnik.core.services import accounts, events, linking, notifications, registrations
 from rodnik.core.services.accounts import Recipient
 from rodnik.core.services.linking import LinkResult
 from rodnik.core.services.registrations import Guardian, RegisterError, RegistrationError
@@ -65,12 +58,16 @@ def _price(price: int) -> str:
     return f"{price:,} ₽".replace(",", " ") if price else "Бесплатно"
 
 
+def _kind(event: Event) -> str:
+    return core_texts.EVENT_KINDS.get(event.kind, "Событие")
+
+
 class Handlers:
     """Логика бота без сети: на вход Incoming, на выход экран."""
 
     # callback-кнопки внутри пошагового ввода; остальные кнопки сбрасывают ввод
     FORM_BUTTONS = {
-        *("who", "regkid", "regname", "ft", "gok", "gedit", "pok", "pedit", "consent"),
+        *("who", "regkid", "ft", "cok", "cedit", "consent"),
         *("adm_evok", "adm_bcok"),
     }
 
@@ -117,8 +114,8 @@ class Handlers:
     async def home(self, ctx: Ctx, head: str = texts.MENU) -> Screen:
         rows: Rows = [
             [button("📅 Ближайшие события", "events")],
-            [button("👶 Мои дети", "kids"), button("📋 Мои записи", "regs")],
-            [button("👤 Профиль", "profile"), button("🌲 О лагере", "about")],
+            [button("📋 Мои записи", "regs"), button("👤 Профиль", "profile")],
+            [button("🌲 О лагере", "about")],
         ]
         if ctx.webapp_url:
             rows.append([link("📝 Форма записи", ctx.webapp_url)])
@@ -178,7 +175,6 @@ class Handlers:
 
     async def cb_profile(self, ctx: Ctx) -> Screen:
         acc = ctx.account
-        kids = await children.list_for_account(ctx.session, acc.id)
         linked = await accounts.identities_of(ctx.session, acc.id)
         channels = ", ".join(sorted(CHANNEL_LABELS.get(i.channel, i.channel) for i in linked))
         text = (
@@ -186,7 +182,6 @@ class Handlers:
             f"Имя: {acc.full_name}\n"
             f"Username: {'@' + acc.username if acc.username else 'не указан'}\n"
             f"Телефон: {acc.phone or 'не указан'}\n"
-            f"Детей: {len(kids)}\n"
             f"Мессенджеры: {channels}"
         )
         return Screen(text, [[button("🔗 Привязать другой мессенджер", "linkcode")], home_button()])
@@ -204,7 +199,7 @@ class Handlers:
         items = await events.list_active(ctx.session)
         if not items:
             return Screen("Сейчас нет открытых событий.", [home_button()])
-        rows = [[button(e.title[:120], f"ev:{e.id}")] for e in items[:LIST_LIMIT]]
+        rows = [[button(f"{_kind(e)}: {e.title}"[:120], f"ev:{e.id}")] for e in items[:LIST_LIMIT]]
         return Screen("📅 Ближайшие события", [*rows, home_button()])
 
     async def cb_ev(self, ctx: Ctx, event_id: str) -> Screen:
@@ -214,7 +209,7 @@ class Handlers:
         count = await events.participants_count(ctx.session, event.id)
         places = f"{count} из {event.max_participants}" if event.max_participants else str(count)
         text = (
-            f"{event.title}\n\n"
+            f"{_kind(event)}: {event.title}\n\n"
             + (f"{event.description}\n\n" if event.description else "")
             + f"📅 {event.date_range}\n"
             f"👶 Возраст: {event.age_range}\n"
@@ -231,15 +226,17 @@ class Handlers:
             return Screen(texts.REGISTER_ERRORS[RegisterError.EVENT_INACTIVE], [back("events")])
         if await events.slots_left(ctx.session, event) == 0:
             return Screen(texts.REGISTER_ERRORS[RegisterError.NO_SLOTS], [back(f"ev:{event.id}")])
-        self.forms[ctx.inc.user.user_id] = Form(
-            "who", {"event_id": event.id, "event_title": event.title}
-        )
+        data = {"event_id": event.id, "event_title": event.title, "shift": event.is_shift}
+        if not event.is_shift:
+            data["submitted_by"] = Submitter.PARTICIPANT
+            form = self.forms[ctx.inc.user.user_id] = Form("contact", data)
+            return await self._ask_contact(ctx, form, f"Запись на «{event.title}».\n\n")
+        self.forms[ctx.inc.user.user_id] = Form("who", data)
         return Screen(
-            f"Запись на «{event.title}».\n\nКого записываете?",
+            f"Запись на смену «{event.title}».\n\nКто заполняет заявку?",
             [
-                [button("👶 Своего ребенка", "who:g")],
-                [button("🙋 Себя", "who:p")],
-                [button("👥 Другого человека", "who:o")],
+                [button("👪 Я родитель", "who:g")],
+                [button("🙋 Я сам участник", "who:p")],
                 back(f"ev:{event.id}", "Отмена"),
             ],
         )
@@ -253,45 +250,33 @@ class Handlers:
 
     async def cb_who(self, ctx: Ctx, who: str = "") -> Screen:
         form = self._form(ctx, "who")
-        submitter = {"g": Submitter.GUARDIAN, "p": Submitter.PARTICIPANT, "o": Submitter.OTHER}
+        submitter = {"g": Submitter.GUARDIAN, "p": Submitter.PARTICIPANT}
         if form is None or who not in submitter:
             return await self._expired(ctx)
         form.data["submitted_by"] = submitter[who]
-        if who == "g":
-            kids = await children.list_for_account(ctx.session, ctx.account.id)
-            if kids:
-                form.step = "participant"
-                rows = [[button(k.full_name[:120], f"regkid:{k.id}")] for k in kids[:LIST_LIMIT]]
-                rows.append([button("✍️ Ввести имя вручную", "regname")])
-                return Screen("Кого из детей записываете?", rows)
-            form.step = "name"
-            return Screen("Введите имя и фамилию ребенка.")
         form.step = "name"
         if who == "p":
             return Screen("Введите ваши имя и фамилию.")
-        return Screen("Введите имя и фамилию участника.")
+        past = await registrations.past_participants(ctx.session, ctx.account.id)
+        form.data["past"] = past[:LIST_LIMIT]
+        if not past:
+            return Screen("Введите имя и фамилию ребенка.")
+        rows = [[button(name[:120], f"regkid:{i}")] for i, name in enumerate(form.data["past"])]
+        return Screen("Выберите ребенка или напишите имя и фамилию.", rows)
 
-    async def cb_regkid(self, ctx: Ctx, child_id: str) -> Screen:
-        form = self._form(ctx, "participant")
-        if form is None:
+    async def cb_regkid(self, ctx: Ctx, index: str) -> Screen:
+        form = self._form(ctx, "name")
+        past = form.data.get("past", []) if form else []
+        i = int(index)
+        if form is None or not 0 <= i < len(past):
             return await self._expired(ctx)
-        child = await children.get_owned(ctx.session, ctx.account.id, int(child_id))
-        if child is None:
-            return Screen(texts.REGISTER_ERRORS[RegisterError.CHILD_NOT_FOUND], [home_button()])
-        form.data.update(child_id=child.id, participant=child.full_name)
+        form.data["participant"] = past[i]
         return self._ask_age(form)
-
-    async def cb_regname(self, ctx: Ctx) -> Screen:
-        form = self._form(ctx, "participant")
-        if form is None:
-            return await self._expired(ctx)
-        form.step = "name"
-        return Screen("Введите имя и фамилию участника.")
 
     async def input_name(self, ctx: Ctx, form: Form, text: str) -> Screen:
         if len(text) < 2:
             return Screen("Напишите имя и фамилию участника.")
-        form.data.update(participant_name=text[:256], participant=text[:256])
+        form.data["participant"] = text[:256]
         return self._ask_age(form)
 
     def _ask_age(self, form: Form) -> Screen:
@@ -303,11 +288,6 @@ class Handlers:
         if age is None or not 1 <= age <= 99:
             return Screen(texts.REGISTER_ERRORS[RegisterError.BAD_AGE])
         form.data["age"] = age
-        form.step = "city"
-        return Screen("Из какого вы города?")
-
-    async def input_city(self, ctx: Ctx, form: Form, text: str) -> Screen:
-        form.data["city"] = text[:128]
         form.step = "first_time"
         return Screen(
             "Участник уже был в «Роднике»?",
@@ -319,82 +299,87 @@ class Handlers:
         if form is None or first_time not in ("0", "1"):
             return await self._expired(ctx)
         form.data["first_time"] = first_time == "1"
-        return self._ask_guardian_name(ctx, form)
+        return await self._ask_contact(ctx, form)
 
-    def _is_guardian(self, form: Form) -> bool:
-        return form.data["submitted_by"] == Submitter.GUARDIAN
+    def _by_participant(self, form: Form) -> bool:
+        """Смену заполняет сам участник: админ позвонит родителю."""
+        return form.data["shift"] and form.data["submitted_by"] == Submitter.PARTICIPANT
 
-    def _ask_guardian_name(self, ctx: Ctx, form: Form) -> Screen:
-        if self._is_guardian(form) and ctx.account.first_name:
-            form.step = "guardian_confirm"
+    async def _ask_contact(self, ctx: Ctx, form: Form, head: str = "") -> Screen:
+        """Прошлый контакт с кнопками или ввод ФИО."""
+        kind = EventKind.SHIFT if form.data["shift"] else EventKind.EVENT
+        contact = await registrations.last_contact(ctx.session, ctx.account.id, kind)
+        if contact is None:
+            return self._ask_contact_name(form, head)
+        form.step = "contact"
+        form.data["last"] = (contact.name, contact.phone)
+        if not form.data["shift"]:
             return Screen(
-                f"Ответственный взрослый: {ctx.account.full_name}. Верно?",
-                [[button("✅ Верно", "gok"), button("✏️ Изменить", "gedit")]],
+                f"{head}Записать: {contact.name}, {contact.phone}?",
+                [[button("✅ Это я", "cok"), button("✏️ Другие данные", "cedit")]],
             )
-        form.step = "guardian_name"
-        if form.data["submitted_by"] == Submitter.PARTICIPANT:
-            return Screen(
-                "Укажите ФИО родителя или другого ответственного взрослого. "
-                "Администратор позвонит ему перед подтверждением заявки."
-            )
+        note = texts.PARENT_CALL + "\n\n" if self._by_participant(form) else ""
         return Screen(
-            "Введите ФИО ответственного взрослого (родителя или законного представителя)."
+            f"{note}Родитель: {contact.name}, {contact.phone}",
+            [[button("✅ Верно", "cok"), button("✏️ Указать другого", "cedit")]],
         )
 
-    async def cb_gok(self, ctx: Ctx) -> Screen:
-        form = self._form(ctx, "guardian_confirm")
-        if form is None:
-            return await self._expired(ctx)
-        form.data["guardian_name"] = ctx.account.full_name
-        return self._ask_phone(ctx, form)
-
-    async def cb_gedit(self, ctx: Ctx) -> Screen:
-        form = self._form(ctx, "guardian_confirm")
-        if form is None:
-            return await self._expired(ctx)
+    def _ask_contact_name(self, form: Form, head: str = "") -> Screen:
         form.step = "guardian_name"
-        return Screen("Введите ФИО ответственного взрослого.")
+        if not form.data["shift"]:
+            return Screen(f"{head}Введите ваши фамилию, имя и отчество.")
+        if self._by_participant(form):
+            return Screen(f"{texts.PARENT_CALL}\n\nВведите ФИО родителя.")
+        return Screen("Введите ФИО родителя (законного представителя).")
+
+    async def cb_cok(self, ctx: Ctx) -> Screen:
+        form = self._form(ctx, "contact")
+        if form is None:
+            return await self._expired(ctx)
+        form.data["guardian_name"], form.data["guardian_phone"] = form.data["last"]
+        return self._review(form)
+
+    async def cb_cedit(self, ctx: Ctx) -> Screen:
+        form = self._form(ctx, "contact")
+        if form is None:
+            return await self._expired(ctx)
+        return self._ask_contact_name(form)
 
     async def input_guardian_name(self, ctx: Ctx, form: Form, text: str) -> Screen:
         if len(text) < 2:
             return Screen(texts.REGISTER_ERRORS[RegisterError.NO_GUARDIAN])
         form.data["guardian_name"] = text[:256]
-        return self._ask_phone(ctx, form)
-
-    def _ask_phone(self, ctx: Ctx, form: Form) -> Screen:
-        if self._is_guardian(form) and ctx.account.phone:
-            form.step = "phone_confirm"
-            return Screen(
-                f"Телефон для связи: {ctx.account.phone}. Верно?",
-                [[button("✅ Верно", "pok"), button("✏️ Изменить", "pedit")]],
-            )
         form.step = "phone"
-        return Screen("Телефон ответственного взрослого, например +7 900 123-45-67.")
-
-    async def cb_pok(self, ctx: Ctx) -> Screen:
-        form = self._form(ctx, "phone_confirm")
-        if form is None:
-            return await self._expired(ctx)
-        form.data["guardian_phone"] = ctx.account.phone
-        return self._ask_consent(form)
-
-    async def cb_pedit(self, ctx: Ctx) -> Screen:
-        form = self._form(ctx, "phone_confirm")
-        if form is None:
-            return await self._expired(ctx)
-        form.step = "phone"
-        return Screen("Телефон ответственного взрослого, например +7 900 123-45-67.")
+        if not form.data["shift"]:
+            return Screen("Ваш телефон, например +7 900 123-45-67.")
+        return Screen("Телефон родителя, например +7 900 123-45-67.")
 
     async def input_phone(self, ctx: Ctx, form: Form, text: str) -> Screen:
         if registrations.normalize_phone(text) is None:
             return Screen(texts.REGISTER_ERRORS[RegisterError.BAD_PHONE])
         form.data["guardian_phone"] = text
-        return self._ask_consent(form)
+        return self._review(form)
 
-    def _ask_consent(self, form: Form) -> Screen:
+    def _review(self, form: Form) -> Screen:
+        """Проверка заявки и согласие одним экраном."""
         form.step = "consent"
+        d = form.data
+        if d["shift"]:
+            first = "впервые" if d["first_time"] else "уже был"
+            lines = (
+                f"Смена: {d['event_title']}\n"
+                f"Участник: {d['participant']}, {d['age']} лет\n"
+                f"В лагере: {first}\n"
+                f"Родитель: {d['guardian_name']}, {d['guardian_phone']}"
+            )
+        else:
+            lines = (
+                f"Мероприятие: {d['event_title']}\n"
+                f"Участник: {d['guardian_name']}\n"
+                f"Телефон: {d['guardian_phone']}"
+            )
         return Screen(
-            texts.CONSENT,
+            f"Проверьте заявку:\n\n{lines}\n\n{texts.CONSENT}",
             [[button("✅ Согласен", "consent")], back("home", "Отмена")],
         )
 
@@ -404,102 +389,46 @@ class Handlers:
             return await self._expired(ctx)
         self.forms.pop(ctx.inc.user.user_id, None)
         d = form.data
+        guardian = Guardian(d["guardian_name"], d["guardian_phone"])
+        if d["shift"]:
+            details = {
+                "participant_name": d["participant"],
+                "age_at_start": d["age"],
+                "first_time": d["first_time"],
+            }
+        else:
+            details = {"participant_name": d["guardian_name"]}
         try:
             await registrations.register(
                 ctx.session,
                 ctx.account.id,
                 d["event_id"],
-                guardian=Guardian(d["guardian_name"], d["guardian_phone"]),
+                guardian=guardian,
                 submitted_by=d["submitted_by"],
                 consent=True,
-                child_id=d.get("child_id"),
-                participant_name=d.get("participant_name"),
-                age_at_start=d["age"],
-                city=d["city"],
-                first_time=d["first_time"],
                 admins=ctx.admins,
+                **details,
             )
         except RegistrationError as e:
             return Screen(
                 texts.REGISTER_ERRORS[e.reason],
                 [back(f"ev:{d['event_id']}", "К событию"), home_button()],
             )
+        if not d["shift"]:
+            return Screen(
+                f"✅ Заявка принята!\n\nМероприятие: {d['event_title']}\n"
+                f"Участник: {d['guardian_name']}\n\nАдминистратор свяжется с вами.",
+                [[button("📞 Есть вопросы", "faq:contacts")], home_button()],
+            )
         return Screen(
-            f"✅ Заявка принята!\n\nСобытие: {d['event_title']}\nУчастник: {d['participant']}\n\n"
-            "Администратор свяжется с ответственным взрослым.\n\n" + texts.NEXT_STEPS,
+            f"✅ Заявка принята!\n\nСмена: {d['event_title']}\nУчастник: {d['participant']}\n\n"
+            + core_texts.next_steps(d["first_time"]),
             [
-                [button("➕ Записать еще одного", f"reg:{d['event_id']}")],
+                [button("➕ Записать еще одного ребенка", f"reg:{d['event_id']}")],
                 [button("📞 Есть вопросы", "faq:contacts")],
                 home_button(),
             ],
         )
-
-    # ---------- дети ----------
-
-    async def cb_kids(self, ctx: Ctx, head: str = "👶 Мои дети") -> Screen:
-        kids = await children.list_for_account(ctx.session, ctx.account.id)
-        rows = [[button(k.full_name[:120], f"kid:{k.id}")] for k in kids[:LIST_LIMIT]]
-        text = head if kids else f"{head}\n\nПока никого не добавлено."
-        return Screen(text, [*rows, [button("➕ Добавить ребенка", "kidadd")], home_button()])
-
-    async def cb_kid(self, ctx: Ctx, child_id: str) -> Screen:
-        kid = await children.get_owned(ctx.session, ctx.account.id, int(child_id))
-        if kid is None:
-            return await self.cb_kids(ctx, "Ребенок не найден.")
-        birth = f"{kid.birth_date:%d.%m.%Y}" if kid.birth_date else "не указана"
-        return Screen(
-            f"👶 {kid.full_name}\n\nДата рождения: {birth}\nОсобые пометки: {kid.notes or 'нет'}",
-            [[button("🗑 Удалить", f"kiddel:{kid.id}")], back("kids")],
-        )
-
-    async def cb_kiddel(self, ctx: Ctx, child_id: str) -> Screen:
-        kid = await children.get_owned(ctx.session, ctx.account.id, int(child_id))
-        if kid is None:
-            return await self.cb_kids(ctx, "Ребенок не найден.")
-        return Screen(
-            f"Удалить {kid.full_name}? Записи ребенка тоже удалятся.",
-            [[button("Да, удалить", f"kiddelok:{kid.id}")], back(f"kid:{kid.id}", "Отмена")],
-        )
-
-    async def cb_kiddelok(self, ctx: Ctx, child_id: str) -> Screen:
-        ok = await children.delete_owned(ctx.session, ctx.account.id, int(child_id))
-        return await self.cb_kids(ctx, "Удалено." if ok else "Ребенок не найден.")
-
-    async def cb_kidadd(self, ctx: Ctx) -> Screen:
-        self.forms[ctx.inc.user.user_id] = Form("kid_first")
-        return Screen("Имя ребенка?")
-
-    async def input_kid_first(self, ctx: Ctx, form: Form, text: str) -> Screen:
-        form.data["first_name"] = text[:128]
-        form.step = "kid_last"
-        return Screen("Фамилия ребенка?")
-
-    async def input_kid_last(self, ctx: Ctx, form: Form, text: str) -> Screen:
-        form.data["last_name"] = text[:128]
-        form.step = "kid_birth"
-        return Screen("Дата рождения в формате ДД.ММ.ГГГГ или «—», если не хотите указывать.")
-
-    async def input_kid_birth(self, ctx: Ctx, form: Form, text: str) -> Screen:
-        if text not in SKIP:
-            try:
-                form.data["birth_date"] = _parse_date(text)
-            except ValueError:
-                return Screen("Не похоже на дату. Пример: 15.03.2015 или «—».")
-        form.step = "kid_notes"
-        return Screen("Особые пометки (аллергии, здоровье) или «—».")
-
-    async def input_kid_notes(self, ctx: Ctx, form: Form, text: str) -> Screen:
-        self.forms.pop(ctx.inc.user.user_id, None)
-        d = form.data
-        await children.add(
-            ctx.session,
-            ctx.account.id,
-            d["first_name"],
-            d["last_name"],
-            birth_date=d.get("birth_date"),
-            notes=None if text in SKIP else text,
-        )
-        return await self.cb_kids(ctx, "✅ Ребенок добавлен.")
 
     # ---------- мои записи ----------
 
@@ -528,11 +457,15 @@ class Handlers:
         rows: Rows = []
         if reg.status != RegistrationStatus.CANCELLED:
             rows.append([button("❌ Отменить запись", f"regcancel:{reg.id}")])
+        if reg.event.is_shift:
+            contact = f"Родитель: {reg.guardian_name}, {reg.guardian_phone}"
+        else:
+            contact = f"Телефон: {reg.guardian_phone}"
         return Screen(
-            f"📋 {reg.event.title}\n\n"
+            f"📋 {_kind(reg.event)}: {reg.event.title}\n\n"
             f"Участник: {reg.display_name}\n"
             f"Даты: {reg.event.date_range}\n"
-            f"Ответственный взрослый: {reg.guardian_name}, {reg.guardian_phone}\n"
+            f"{contact}\n"
             f"Статус: {core_texts.STATUS_LABELS[reg.status]}",
             [*rows, back("regs")],
         )
@@ -583,7 +516,8 @@ class Handlers:
         count = await events.participants_count(ctx.session, event.id)
         limit = event.max_participants or "без ограничений"
         return Screen(
-            f"{event.title} ({'активно' if event.is_active else 'выключено'})\n\n"
+            f"{event.title} ({'активно' if event.is_active else 'выключено'})\n"
+            f"Тип: {_kind(event)}\n\n"
             + (f"{event.description}\n\n" if event.description else "")
             + f"📅 {event.date_range}\n👶 {event.age_range}\n💰 {_price(event.price)}\n"
             f"👥 {count}, мест: {limit}",
