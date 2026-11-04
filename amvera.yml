@@ -9,4 +9,4 @@ build:
 run:
   persistenceMount: /data
   containerPort: 8000
-  command: rodnik/main.py
+  command: python3 -m rodnik/main.py
