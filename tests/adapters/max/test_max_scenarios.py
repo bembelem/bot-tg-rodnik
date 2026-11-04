@@ -371,3 +371,24 @@ async def test_admin_broadcast(bot, session_maker):
     screen = await press(bot, ADMIN, "adm:bcok")
     assert "очередь сообщений: 2" in screen.text
     assert await _count(session_maker, Delivery, Delivery.text == "Сбор в субботу") == 2
+
+
+async def test_run_survives_unreachable_max_on_start(session_maker, monkeypatch):
+    """Если MAX недоступен при старте, бот не роняет процесс, а переходит к polling."""
+    from rodnik.adapters.max import bot as max_bot
+
+    class Unreachable(FakeClient):
+        async def get_me(self):
+            raise OSError("timeout")
+
+    polled = []
+
+    async def fake_poll(self):
+        polled.append(True)
+
+    monkeypatch.setattr(max_bot.MaxBot, "poll", fake_poll)
+    settings = Settings(_env_file=None, MAX_ADMIN_IDS=[], ADMIN_IDS=[])
+
+    await max_bot.run(settings, session_maker, Unreachable())
+
+    assert polled == [True]

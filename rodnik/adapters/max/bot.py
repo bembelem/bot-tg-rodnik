@@ -108,8 +108,12 @@ async def run(
     own = client is None
     client = client or MaxClient(settings.MAX_BOT_TOKEN)
     try:
-        me = await client.get_me()
-        logger.info(f"MAX бот запущен: {me.get('username') or me.get('first_name')}")
+        try:
+            me = await client.get_me()
+            logger.info(f"MAX бот запущен: {me.get('username') or me.get('first_name')}")
+        except Exception as e:
+            # MAX недоступен: не роняем остальной процесс, poll переподключится сам
+            logger.warning(f"MAX не ответил при старте: {e!r}")
         await MaxBot(client, settings, session_maker).poll()
     finally:
         if own:
