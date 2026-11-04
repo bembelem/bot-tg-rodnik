@@ -101,7 +101,8 @@ async def main(settings: Settings) -> None:
             await max_client.close()
 
 
-if __name__ == "__main__":
+def run() -> None:
+    """Точка входа: python3 main.py в корне или python3 -m rodnik.main."""
     settings = Settings()
     logger.add(
         ROOT / "data" / "log.txt",
@@ -115,3 +116,7 @@ if __name__ == "__main__":
     logger.info(f"Загрузки: {uploads_dir(settings).resolve()}")
     migrate(settings.DB_URL)
     asyncio.run(main(settings))
+
+
+if __name__ == "__main__":
+    run()
