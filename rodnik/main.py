@@ -69,7 +69,15 @@ def create_api(session_maker: async_sessionmaker[AsyncSession], settings: Settin
 
 
 async def run_api(app: FastAPI) -> None:
-    config = uvicorn.Config(app, host="0.0.0.0", port=8000, log_level="warning")
+    # за прокси (Caddy, Amvera) схему https берем из X-Forwarded-Proto, иначе ссылки будут http
+    config = uvicorn.Config(
+        app,
+        host="0.0.0.0",
+        port=8000,
+        log_level="warning",
+        proxy_headers=True,
+        forwarded_allow_ips="*",
+    )
     await uvicorn.Server(config).serve()
 
 
