@@ -295,11 +295,3 @@ async def test_events_get_distinct_preset_images(client, maker, shifts):
     presets = [i for i in images if i != "/media/own.webp"]
     assert len(set(presets)) == len(presets)
     assert all(i.startswith("/webapp/img/presets/") for i in presets)
-
-
-async def test_hero_image_is_not_given_automatically(client, shifts):
-    from rodnik import media
-
-    images = [i["image"] for i in (await client.get("/api/shifts")).json()]
-
-    assert media.HERO_URL not in images

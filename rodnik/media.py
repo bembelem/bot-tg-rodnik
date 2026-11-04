@@ -14,16 +14,8 @@ ALLOWED = {".jpg": "jpg", ".jpeg": "jpg", ".png": "png", ".webp": "webp"}
 MAX_UPLOAD = 5 * 1024 * 1024
 
 
-# стоит в шапке формы, поэтому сама событиям не раздается
-HERO_URL = PRESETS_URL + "01.webp"
-
-
 def preset_urls() -> list[str]:
     return [PRESETS_URL + p.name for p in sorted(PRESETS_DIR.glob("*.webp"))]
-
-
-def auto_presets() -> list[str]:
-    return [url for url in preset_urls() if url != HERO_URL]
 
 
 def uploads_dir(settings: Settings) -> Path:

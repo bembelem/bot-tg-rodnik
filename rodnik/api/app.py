@@ -209,7 +209,7 @@ def create_app(
     @app.get("/api/shifts", response_model=list[ShiftOut])
     async def get_shifts(session: SessionDep):
         active = await events.list_active(session)
-        images = events.assign_images(active, media.auto_presets())
+        images = events.assign_images(active, media.preset_urls())
         return [
             _event_out(e, await events.slots_left(session, e), images.get(e.id)) for e in active
         ]

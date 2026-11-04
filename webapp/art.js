@@ -10,7 +10,7 @@ function art(src, i) {
 }
 
 function heroArt() {
-  return `<img src="img/presets/01.webp" alt="" data-fallback="hero">`;
+  return `<img src="img/hero.webp" alt="" data-fallback="hero">`;
 }
 
 document.addEventListener("error", e => {
