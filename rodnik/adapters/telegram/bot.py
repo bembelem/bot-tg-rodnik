@@ -34,8 +34,12 @@ def create_dispatcher(
 
 
 async def run(bot: Bot, dp: Dispatcher) -> None:
-    await bot.set_my_commands(COMMANDS, BotCommandScopeDefault())
-    await bot.delete_webhook(drop_pending_updates=True)
+    try:
+        await bot.set_my_commands(COMMANDS, BotCommandScopeDefault())
+        await bot.delete_webhook(drop_pending_updates=True)
+    except Exception as e:
+        # Telegram недоступен: не роняем остальной процесс, polling переподключится сам
+        logger.warning(f"Telegram не ответил при старте: {e!r}")
     logger.info("Telegram-бот запущен")
     try:
         await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
