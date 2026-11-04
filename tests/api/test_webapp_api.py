@@ -100,24 +100,20 @@ async def test_register_with_signature(client, maker, shifts):
     small, free, _ = shifts
     init = sign({"id": 555, "first_name": "Анна", "username": "anna"})
 
-    res = await client.post("/api/register", json=form([small, free], telegramInitData=init))
+    res = await client.post("/api/register", json=form([free], telegramInitData=init))
 
     assert res.json()["success"] is True
-    assert res.json()["created"] == 2
+    assert res.json()["created"] == 1
     async with maker() as s:
         identity = await s.scalar(select(Identity).where(Identity.external_id == "555"))
         assert identity.channel == Channel.TELEGRAM
         regs = list(await s.scalars(select(Registration).order_by(Registration.id)))
-    assert [r.account_id for r in regs] == [identity.account_id] * 2
+    assert [r.account_id for r in regs] == [identity.account_id]
     assert regs[0].guardian_phone == "+79001234567"
     assert regs[0].consent_at is not None
     assert regs[0].city == "Тюмень"
-    # два уведомления админу и одно подтверждение заявителю
-    assert await deliveries(maker) == [
-        (Channel.TELEGRAM, "1"),
-        (Channel.TELEGRAM, "1"),
-        (Channel.TELEGRAM, "555"),
-    ]
+    # уведомление админу и подтверждение заявителю
+    assert await deliveries(maker) == [(Channel.TELEGRAM, "1"), (Channel.TELEGRAM, "555")]
 
 
 async def test_register_without_signature(client, maker, shifts):
@@ -145,22 +141,25 @@ async def test_bad_signature_is_anonymous(client, maker, shifts):
     assert await count(maker, Identity) == 0
 
 
-async def test_errors_per_shift(client, maker, shifts):
-    small, free, closed = shifts
+async def test_errors(client, maker, shifts):
+    small, _, closed = shifts
     await client.post("/api/register", json=form([small], participantName="Оля Петрова"))
 
-    res = await client.post("/api/register", json=form([small, free, closed, 999]))
+    errors = {}
+    for shift_id in (small, closed, 999):
+        body = (await client.post("/api/register", json=form([shift_id]))).json()
+        assert body["success"] is False
+        errors[shift_id] = body["results"][0]["error"]
 
-    body = res.json()
-    assert body["success"] is True
-    assert body["created"] == 1
-    assert [(r["shiftId"], r["error"]) for r in body["results"]] == [
-        (small, "no_slots"),
-        (free, None),
-        (closed, "event_inactive"),
-        (999, "event_not_found"),
-    ]
-    assert body["results"][0]["message"] == "Мест нет."
+    assert errors == {small: "no_slots", closed: "event_inactive", 999: "event_not_found"}
+
+
+async def test_one_event_per_application(client, shifts):
+    small, free, _ = shifts
+
+    res = await client.post("/api/register", json=form([small, free]))
+
+    assert res.status_code == 422
 
 
 async def test_repeat_registration(client, maker, shifts):

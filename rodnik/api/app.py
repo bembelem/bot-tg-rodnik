@@ -2,7 +2,7 @@
 
 GET  /api/shifts    активные смены и мероприятия со свободными местами
 POST /api/prefill   прошлый контакт и дети заявителя по подписи Telegram
-POST /api/register  заявка на одну или несколько смен или на мероприятие
+POST /api/register  заявка на одну смену или мероприятие
 
 Приложение собирается фабрикой `create_app`, чтобы main и веб-админка подключали
 его к общему session_maker.
@@ -92,7 +92,8 @@ class RegisterIn(BaseModel):
     consent: bool = False
     # родители, которые едут с ребенком на смену с родителями
     companions: list[str] = Field(default=[], max_length=2)
-    shiftIds: list[int] = Field(min_length=1)
+    # одна заявка на одно событие: у смен с родителями своя форма
+    shiftIds: list[int] = Field(min_length=1, max_length=1)
     telegramInitData: str | None = None
 
 

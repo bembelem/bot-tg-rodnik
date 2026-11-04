@@ -76,16 +76,11 @@ function renderCards() {
   $("nextBar").classList.toggle("visible", selected.size > 0);
 }
 
+// одна заявка на одно событие: у смен с родителями своя форма
 function toggle(e) {
-  if (selected.has(e.id)) {
-    selected.delete(e.id);
-  } else {
-    // смены можно несколько, мероприятие одно, смешивать нельзя
-    if (e.kind === "event" || kindOf() === "event" || (kindOf() && kindOf() !== e.kind)) {
-      selected.clear();
-    }
-    selected.add(e.id);
-  }
+  const was = selected.has(e.id);
+  selected.clear();
+  if (!was) selected.add(e.id);
   renderCards();
 }
 
@@ -115,8 +110,6 @@ function openForm() {
   // родителей спрашиваем, если среди выбранных есть смена с родителями
   const family = items.filter(e => selected.has(e.id) && e.withParents);
   $("fCompanions").hidden = !family.length;
-  $("companionsHint").textContent = "Одно или оба поля можно оставить пустым. Каждый родитель занимает место на смене."
-    + (family.length < selected.size ? ` Только для: ${family.map(e => e.name).join(", ")}.` : "");
   ageHint();
   if (val("age")) checkAge();
   updateLabels();
