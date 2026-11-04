@@ -7,7 +7,7 @@ from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from rodnik.adapters.telegram import admin, catalog, user
-from rodnik.adapters.telegram.middleware import SessionMiddleware
+from rodnik.adapters.telegram.middleware import SessionMiddleware, TimingMiddleware
 from rodnik.config import Settings
 
 COMMANDS = [
@@ -27,6 +27,7 @@ def create_dispatcher(
     settings: Settings, session_maker: async_sessionmaker[AsyncSession]
 ) -> Dispatcher:
     dp = Dispatcher(storage=MemoryStorage(), settings=settings)
+    dp.update.outer_middleware(TimingMiddleware())
     dp.update.middleware(SessionMiddleware(session_maker))
     # fallback последним: ловит только то, что не разобрали остальные
     dp.include_routers(user.router, catalog.router, admin.router, user.fallback_router)

@@ -12,6 +12,7 @@ from rodnik.adapters.max.updates import Incoming, Kind, parse
 from rodnik.config import Settings
 from rodnik.core.models import Channel
 from rodnik.core.services import accounts
+from rodnik.metrics import TIMINGS
 
 
 class MaxMessenger:
@@ -78,7 +79,8 @@ class MaxBot:
         if inc is None:
             return
         try:
-            await self.process(inc)
+            with TIMINGS.measure(Channel.MAX, inc.kind):
+                await self.process(inc)
         except Exception:
             logger.exception(f"Ошибка обработки апдейта MAX от {inc.user.user_id}")
 

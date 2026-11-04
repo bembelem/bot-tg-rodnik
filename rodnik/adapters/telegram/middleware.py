@@ -7,6 +7,20 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from rodnik.core.models import Channel
 from rodnik.core.services import accounts
+from rodnik.metrics import TIMINGS
+
+
+class TimingMiddleware(BaseMiddleware):
+    """Время обработки каждого апдейта для отчета в логе (rodnik.metrics)."""
+
+    async def __call__(
+        self,
+        handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
+        event: TelegramObject,
+        data: dict[str, Any],
+    ) -> Any:
+        with TIMINGS.measure(Channel.TELEGRAM, getattr(event, "event_type", "update")):
+            return await handler(event, data)
 
 
 class SessionMiddleware(BaseMiddleware):

@@ -26,6 +26,8 @@ from rodnik.config import ROOT, Settings
 from rodnik.core import delivery
 from rodnik.core.db import make_session_maker
 from rodnik.core.models import Channel
+from rodnik.media import uploads_dir
+from rodnik.metrics import report_forever
 from rodnik.sheets import sync as sheets_sync
 
 INITIAL_REVISION = "a1b2c3d4e5f6"
@@ -91,6 +93,7 @@ async def main(settings: Settings) -> None:
         tasks.append(sheets_task)
 
     tasks.append(delivery.run_forever(session_maker, messengers))
+    tasks.append(report_forever())
     try:
         await asyncio.gather(*tasks)
     finally:
@@ -106,5 +109,9 @@ if __name__ == "__main__":
         level="INFO",
         rotation=settings.LOG_ROTATION,
     )
+    # на Amvera база и загрузки должны лежать на постоянном диске /data
+    db = make_url(settings.DB_URL).database
+    logger.info(f"База: {Path(db).resolve() if db else settings.DB_URL}")
+    logger.info(f"Загрузки: {uploads_dir(settings).resolve()}")
     migrate(settings.DB_URL)
     asyncio.run(main(settings))
