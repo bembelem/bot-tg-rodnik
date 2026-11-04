@@ -1,11 +1,11 @@
-// Пейзажи для шапки и карточек: три палитры по кругу
+// Пейзажи для шапки и карточек: три голубые палитры по кругу, коралл только акцентом
 const PALETTES = [
-  { sky: ["#f8dccb", "#f2b39b"], sun: "#fdeee2", far: "#e59a82", near: "#cf7c64",
-    lake: "#a9cfc8", hill: "#8c9a5f", trees: "#55704a", bush: "#e07a5f" },
-  { sky: ["#f6ece0", "#efd9c4"], sun: "#fbf3ea", far: "#a9b8b3", near: "#86a19c",
-    lake: "#cfe3dc", hill: "#7f9c80", trees: "#3f5e4d", bush: "#d98b6f" },
-  { sky: ["#eef1e4", "#f3d8c4"], sun: "#fff4ea", far: "#e2ac8a", near: "#c98a68",
-    lake: "#bcd8cf", hill: "#93a77c", trees: "#2f4b3f", bush: "#e3967f" },
+  { sky: ["#eaf3ef", "#d3e8e2"], sun: "#f7faf4", far: "#b3d0cb", near: "#86b0aa",
+    lake: "#d6ece7", hill: "#a3bf9f", trees: "#3f6158", bush: "#e07a5f" },
+  { sky: ["#e4f0f2", "#c7e0e3"], sun: "#fbfdfc", far: "#9cc0c6", near: "#6f9fa6",
+    lake: "#cfe6ea", hill: "#8fb39a", trees: "#2f4f4a", bush: "#d98b6f" },
+  { sky: ["#eef4ee", "#dcebe4"], sun: "#fffaf2", far: "#c9dcd2", near: "#8db8ae",
+    lake: "#c9e3dd", hill: "#9db893", trees: "#2f4b3f", bush: "#e3967f" },
 ];
 
 function pine(x, base, h, color) {
@@ -32,7 +32,7 @@ function landscape(i, opts = {}) {
       <stop offset="0" stop-color="${p.sky[0]}"/><stop offset="1" stop-color="${p.sky[1]}"/>
     </linearGradient></defs>
     ${opts.noSky ? "" : `<rect width="300" height="180" fill="url(#${id})"/>`}
-    <circle cx="${sunX}" cy="78" r="30" fill="${p.sun}"/>
+    ${opts.noSky ? "" : `<circle cx="${sunX}" cy="78" r="30" fill="${p.sun}"/>`}
     ${birds}
     <path d="M0 112 L52 70 L92 98 L140 52 L196 104 L238 74 L300 108 L300 180 L0 180 Z" fill="${p.far}"/>
     <path d="M0 126 L60 96 L118 122 L170 92 L232 124 L300 102 L300 180 L0 180 Z" fill="${p.near}"/>
