@@ -47,6 +47,7 @@ ERROR_TEXTS = {
     RegisterError.NO_CONSENT: "Без согласия на обработку данных заявку принять нельзя.",
     RegisterError.BAD_AGE: "Проверьте возраст участника.",
     RegisterError.AGE_OUT_OF_RANGE: "Возраст участника не подходит для этой смены.",
+    RegisterError.BAD_NAME: "ФИО пишется буквами через пробел или дефис.",
 }
 
 

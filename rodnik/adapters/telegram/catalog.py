@@ -14,7 +14,12 @@ from rodnik.config import Settings
 from rodnik.core import texts
 from rodnik.core.models import Account, EventKind, Submitter
 from rodnik.core.services import accounts, events, registrations
-from rodnik.core.services.registrations import Guardian, RegistrationError, normalize_phone
+from rodnik.core.services.registrations import (
+    Guardian,
+    RegistrationError,
+    full_name,
+    normalize_phone,
+)
 
 router = Router(name="catalog")
 
@@ -140,11 +145,11 @@ async def reg_pick_name(call: CallbackQuery, m, state: FSMContext):
 
 @router.message(RegForm.name, F.text)
 async def reg_name(message: Message, state: FSMContext):
-    name = " ".join(message.text.split())
-    if len(name) < 2:
-        await message.answer("Напишите имя и фамилию участника:", reply_markup=kbs.cancel_kb())
+    name = full_name(message.text)
+    if name is None:
+        await message.answer(texts.NAME_HINT, reply_markup=kbs.cancel_kb())
         return
-    await state.update_data(participant_name=name[:256])
+    await state.update_data(participant_name=name)
     await ask_age(message, state)
 
 
@@ -211,14 +216,14 @@ async def reg_alone(
 async def reg_companions(
     message: Message, state: FSMContext, session: AsyncSession, account: Account
 ):
-    name = " ".join(message.text.split())
-    if len(name) < 2:
+    name = full_name(message.text)
+    if name is None:
         await message.answer(
-            "Напишите ФИО второго родителя или нажмите «Только один родитель».",
+            "Напишите фамилию и имя второго родителя буквами или нажмите «Только один родитель».",
             reply_markup=kbs.companions_kb(),
         )
         return
-    await state.update_data(companions=[name[:256]])
+    await state.update_data(companions=[name])
     await ask_contact(message, state, session, account)
 
 
@@ -277,11 +282,11 @@ async def ask_contact_name(target: Message | CallbackQuery, state: FSMContext) -
 
 @router.message(RegForm.contact_name, F.text)
 async def reg_contact_name(message: Message, state: FSMContext):
-    name = " ".join(message.text.split())
-    if len(name) < 2:
-        await message.answer(texts.REGISTER_ERRORS["no_guardian"], reply_markup=kbs.cancel_kb())
+    name = full_name(message.text)
+    if name is None:
+        await message.answer(texts.NAME_HINT, reply_markup=kbs.cancel_kb())
         return
-    await state.update_data(contact_name=name[:256])
+    await state.update_data(contact_name=name)
     data = await state.get_data()
     await state.set_state(RegForm.contact_phone)
     if not data["shift"]:

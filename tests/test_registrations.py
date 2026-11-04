@@ -288,3 +288,33 @@ async def test_companions_ignored_without_flag(session, account, event):
 
     assert reg.companions == []
     assert reg.seats == 1
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("  анна-мария   иванова ", "Анна-Мария Иванова"),
+        ("ИВАНОВА АННА СЕРГЕЕВНА", "Иванова Анна Сергеевна"),
+        ("МакДональд Джон", "МакДональд Джон"),
+        ("д'артаньян шарль", "Д'артаньян Шарль"),
+        ("Анна2 Иванова", None),
+        ("Анна <Иванова>", None),
+        ("🙂", None),
+        ("а", None),
+    ],
+)
+def test_normalize_name(raw, expected):
+    assert registrations.normalize_name(raw) == expected
+
+
+async def test_register_capitalizes_and_rejects_bad_names(session, account, event):
+    reg = await registrations.register(
+        session, account.id, event.id, participant_name="петя иванов", **FORM
+    )
+    assert reg.participant_name == "Петя Иванов"
+
+    with pytest.raises(RegistrationError) as err:
+        await registrations.register(
+            session, account.id, event.id, participant_name="Петя 123", **FORM
+        )
+    assert err.value.reason == RegisterError.BAD_NAME

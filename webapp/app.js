@@ -199,6 +199,27 @@ $("consent").addEventListener("change", e => $("consentBox").classList.toggle("e
 
 const val = id => $(id).value.trim();
 const words = s => s.split(/\s+/).filter(Boolean).length;
+
+// то же правило, что normalize_name на сервере: только буквы, пробел, дефис и апостроф
+const NAME_WORD = /^[A-Za-zА-Яа-яЁё]+(?:[-'’][A-Za-zА-Яа-яЁё]+)*$/;
+const capitalize = p =>
+  (p === p.toLowerCase() || p === p.toUpperCase() ? p.toLowerCase() : p).replace(/^./, c => c.toUpperCase());
+const normalizeName = raw => {
+  const parts = raw.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length || !parts.every(w => NAME_WORD.test(w))) return null;
+  return parts.map(w => w.split("-").map(capitalize).join("-")).join(" ");
+};
+// фамилия и имя: допустимые символы и хотя бы два слова
+const isFullName = raw => {
+  const name = normalizeName(raw);
+  return Boolean(name) && words(name) >= 2;
+};
+// при выходе из поля сразу показываем исправленное написание
+["childName", "contactName", "companion2"].forEach(id =>
+  $(id).addEventListener("blur", () => {
+    const name = normalizeName(val(id));
+    if (name) $(id).value = name;
+  }));
 const clearErr = f => $(f).classList.remove("error");
 
 const fits = (e, age) => (e.ageMin == null || age >= e.ageMin) && (e.ageMax == null || age <= e.ageMax);
@@ -233,16 +254,16 @@ function check(ok, field) {
 
 function validate() {
   const ok = [
-    check(words(val("contactName")) >= 2, "fName"),
+    check(isFullName(val("contactName")), "fName"),
     check(val("phone").replace(/\D/g, "").length === 10, "fPhone"),
   ];
   if (isShift()) {
     ok.push(
       check(choice.submittedBy !== null, "fSubmitter"),
-      check(words(val("childName")) >= 2, "fChild"),
+      check(isFullName(val("childName")), "fChild"),
       check(!ageProblem(), "fAge") && checkAge(),
       check(choice.firstTime !== null, "fBeen"),
-      check($("fCompanions").hidden || !val("companion2") || words(val("companion2")) >= 2, "fCompanions"),
+      check($("fCompanions").hidden || !val("companion2") || isFullName(val("companion2")), "fCompanions"),
     );
   }
   const consent = $("consent").checked;
