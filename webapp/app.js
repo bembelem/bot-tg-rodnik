@@ -1,0 +1,340 @@
+const API = window.location.origin;
+const $ = id => document.getElementById(id);
+
+let items = [];
+const selected = new Set();
+const choice = { submittedBy: null, firstTime: null };
+let prefill = { guardianName: null, guardianPhone: null, participants: [] };
+let tgInitData = "";
+
+// Telegram
+const tg = window.Telegram?.WebApp;
+if (tg && tg.initData) {
+  tgInitData = tg.initData;
+  tg.expand();
+  tg.setHeaderColor?.("#e4f1ee");
+  tg.setBackgroundColor?.("#e4f1ee");
+}
+
+$("hero").insertAdjacentHTML("afterbegin", heroArt());
+
+const kindOf = () => items.find(e => selected.has(e.id))?.kind;
+const isShift = () => kindOf() !== "event";
+
+// Шаг 1: карточки
+
+async function loadItems() {
+  try {
+    const res = await fetch(`${API}/api/shifts`);
+    if (!res.ok) throw new Error(res.status);
+    items = await res.json();
+  } catch (e) {
+    $("cards").innerHTML = `<div class="empty">Не удалось загрузить список. Попробуйте позже.</div>`;
+    return;
+  }
+  renderCards();
+}
+
+function renderCards() {
+  const wrap = $("cards");
+  wrap.innerHTML = "";
+  if (!items.length) {
+    wrap.innerHTML = `<div class="empty">Сейчас запись закрыта. Загляните позже!</div>`;
+    return;
+  }
+  items.forEach((e, i) => {
+    const full = e.slotsLeft === 0;
+    const low = e.slotsLeft !== null && e.slotsLeft <= 3;
+    const card = document.createElement("article");
+    card.className = "card" + (full ? " full" : "") + (selected.has(e.id) ? " selected" : "");
+    card.innerHTML = `
+      <div class="card-art">${art(e.image, i)}</div>
+      <div class="card-body">
+        <div class="kind"></div>
+        <div class="card-title"></div>
+        <div class="card-meta"></div>
+        <div class="card-desc"></div>
+        <div class="card-foot">
+          <span class="slots${full || low ? " low" : ""}"></span>
+          <button class="pill" type="button"></button>
+        </div>
+      </div>`;
+    card.querySelector(".kind").textContent =
+      e.kind === "event" ? "Мероприятие" : e.withParents ? "Смена · можно с родителями" : "Смена";
+    card.querySelector(".card-title").textContent = e.name;
+    const meta = [e.time, e.ages, e.price ? `${e.price.toLocaleString("ru-RU")} ₽` : "Бесплатно"];
+    card.querySelector(".card-meta").textContent = meta.filter(Boolean).join(" · ");
+    card.querySelector(".card-desc").textContent = e.description || "";
+    card.querySelector(".slots").textContent =
+      full ? "Мест нет" : e.slotsLeft === null ? "Есть места" : `Свободно ${e.slotsLeft}`;
+    const btn = card.querySelector(".pill");
+    btn.textContent = full ? "Мест нет" : selected.has(e.id) ? "✓ Выбрано" : "Выбрать";
+    btn.disabled = full;
+    btn.addEventListener("click", () => toggle(e));
+    wrap.appendChild(card);
+  });
+  $("nextBar").classList.toggle("visible", selected.size > 0);
+}
+
+// одна заявка на одно событие: у смен с родителями своя форма
+function toggle(e) {
+  const was = selected.has(e.id);
+  selected.clear();
+  if (!was) selected.add(e.id);
+  renderCards();
+}
+
+$("btnNext").addEventListener("click", () => {
+  if (!selected.size) return;
+  openForm();
+});
+
+// Шаг 2: форма
+
+function show(step) {
+  ["stepPick", "stepForm", "stepDone"].forEach(s => ($(s).hidden = s !== step));
+  $("nextBar").classList.toggle("visible", step === "stepPick" && selected.size > 0);
+  window.scrollTo({ top: step === "stepPick" ? 0 : $("hero").offsetHeight - 40, behavior: "smooth" });
+}
+
+function openForm() {
+  const chosen = $("chosen");
+  chosen.innerHTML = "";
+  items.filter(e => selected.has(e.id)).forEach(e => {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    chip.textContent = e.name;
+    chosen.appendChild(chip);
+  });
+  $("shiftFields").hidden = !isShift();
+  // родителей спрашиваем, если среди выбранных есть смена с родителями
+  const family = items.filter(e => selected.has(e.id) && e.withParents);
+  $("fCompanions").hidden = !family.length;
+  ageHint();
+  if (val("age")) checkAge();
+  updateLabels();
+  fillContact();
+  hideBanner();
+  show("stepForm");
+}
+
+function updateLabels() {
+  const teen = choice.submittedBy === "participant";
+  if (!isShift()) {
+    $("contactLabel").textContent = "Ваши ФИО";
+    $("contactName").placeholder = "Иванова Анна Сергеевна";
+    $("phoneLabel").textContent = "Ваш телефон";
+    $("phoneHint").textContent = "Администратор свяжется с вами, чтобы подтвердить запись.";
+    return;
+  }
+  $("childLabel").textContent = teen ? "Ваши фамилия и имя" : "ФИО ребенка";
+  $("contactLabel").textContent = "ФИО родителя";
+  $("phoneLabel").textContent = "Телефон родителя";
+  $("phoneHint").textContent = teen
+    ? "Администратор позвонит вашему родителю, чтобы подтвердить запись."
+    : "Администратор позвонит, чтобы подтвердить запись.";
+  // дети из прошлых заявок только для родителя
+  const kids = $("pastKids");
+  kids.innerHTML = "";
+  if (!teen) {
+    prefill.participants.forEach(name => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip";
+      b.textContent = name;
+      b.addEventListener("click", () => { $("childName").value = name; clearErr("fChild"); });
+      kids.appendChild(b);
+    });
+  }
+}
+
+let filledFrom = null;
+
+function fillContact() {
+  // для смены родитель из прошлых смен, для мероприятия сам заявитель
+  const name = isShift() ? prefill.guardianName : prefill.contactName;
+  const phone = isShift() ? prefill.guardianPhone : prefill.contactPhone;
+  const untouched = !$("contactName").value || $("contactName").value === filledFrom;
+  if (name && phone && untouched) {
+    $("contactName").value = name;
+    $("phone").value = formatPhone(phone.replace(/^\+7/, ""));
+    filledFrom = name;
+  }
+  $("prefillNote").classList.toggle("visible", Boolean(name) && $("contactName").value === name);
+}
+
+async function loadPrefill() {
+  if (!tgInitData) return;
+  try {
+    const res = await fetch(`${API}/api/prefill`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ telegramInitData: tgInitData }),
+    });
+    if (res.ok) prefill = await res.json();
+  } catch (e) {
+    // без подстановки форма тоже работает
+  }
+}
+
+["submittedBy", "firstTime"].forEach(group => {
+  $(group).querySelectorAll("button").forEach(btn => btn.addEventListener("click", () => {
+    $(group).querySelectorAll("button").forEach(b => b.classList.toggle("on", b === btn));
+    choice[group] = btn.dataset.value;
+    clearErr(group === "submittedBy" ? "fSubmitter" : "fBeen");
+    if (group === "submittedBy") updateLabels();
+  }));
+});
+
+function formatPhone(raw) {
+  const v = raw.replace(/\D/g, "").slice(0, 10);
+  return [v.slice(0, 3), v.slice(3, 6), v.slice(6, 8), v.slice(8)].filter(Boolean).join(" ");
+}
+$("phone").addEventListener("input", function () { this.value = formatPhone(this.value); clearErr("fPhone"); });
+[["childName", "fChild"], ["contactName", "fName"], ["companion1", "fCompanions"], ["companion2", "fCompanions"]].forEach(([id, f]) =>
+  $(id).addEventListener("input", () => clearErr(f)));
+$("age").addEventListener("input", checkAge);
+$("contactName").addEventListener("input", () => $("prefillNote").classList.remove("visible"));
+$("consent").addEventListener("change", e => $("consentBox").classList.toggle("error", !e.target.checked));
+
+const val = id => $(id).value.trim();
+const words = s => s.split(/\s+/).filter(Boolean).length;
+const clearErr = f => $(f).classList.remove("error");
+
+const fits = (e, age) => (e.ageMin == null || age >= e.ageMin) && (e.ageMax == null || age <= e.ageMax);
+
+// текст ошибки возраста или пустая строка, если подходит
+function ageProblem() {
+  const raw = val("age");
+  if (!raw) return "Укажите возраст";
+  const age = Number(raw);
+  if (!Number.isInteger(age) || age < 1 || age > 99) return "Возраст числом от 1 до 99";
+  const bad = items.find(e => selected.has(e.id) && !fits(e, age));
+  return bad ? `«${bad.name}» для участников ${bad.ages}. С этим возрастом записаться нельзя.` : "";
+}
+
+function checkAge() {
+  const problem = ageProblem();
+  $("ageErr").textContent = problem;
+  // пустое поле подсвечиваем только при отправке
+  if (val("age")) $("fAge").classList.toggle("error", Boolean(problem));
+  return !problem;
+}
+
+function ageHint() {
+  const limits = items.filter(e => selected.has(e.id) && e.ages).map(e => e.ages);
+  $("ageHint").textContent = limits.length ? `Возраст для выбранного: ${[...new Set(limits)].join(", ")}` : "";
+}
+
+function check(ok, field) {
+  $(field).classList.toggle("error", !ok);
+  return ok;
+}
+
+function validate() {
+  const ok = [
+    check(words(val("contactName")) >= 2, "fName"),
+    check(val("phone").replace(/\D/g, "").length === 10, "fPhone"),
+  ];
+  if (isShift()) {
+    ok.push(
+      check(choice.submittedBy !== null, "fSubmitter"),
+      check(words(val("childName")) >= 2, "fChild"),
+      check(!ageProblem(), "fAge") && checkAge(),
+      check(choice.firstTime !== null, "fBeen"),
+      check($("fCompanions").hidden || companions().every(c => words(c) >= 2), "fCompanions"),
+    );
+  }
+  const consent = $("consent").checked;
+  $("consentBox").classList.toggle("error", !consent);
+  const valid = ok.every(Boolean) && consent;
+  if (!valid) document.querySelector(".error")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  return valid;
+}
+
+const companions = () => ["companion1", "companion2"].map(val).filter(Boolean);
+
+function payload() {
+  const base = {
+    guardianPhone: "+7" + val("phone").replace(/\D/g, ""),
+    consent: $("consent").checked,
+    shiftIds: [...selected],
+    telegramInitData: tgInitData || undefined,
+  };
+  if (!isShift()) {
+    return { ...base, submittedBy: "participant", participantName: val("contactName") };
+  }
+  return {
+    ...base,
+    submittedBy: choice.submittedBy,
+    participantName: val("childName"),
+    age: Number(val("age")),
+    firstTime: choice.firstTime === "true",
+    guardianName: val("contactName"),
+    companions: $("fCompanions").hidden ? [] : companions(),
+  };
+}
+
+const banner = msg => { $("banner").textContent = msg; $("banner").classList.add("visible"); };
+const hideBanner = () => $("banner").classList.remove("visible");
+const nameOf = id => items.find(e => e.id === id)?.name || `№${id}`;
+
+$("btnSubmit").addEventListener("click", async () => {
+  if (!validate()) return;
+  hideBanner();
+  const btn = $("btnSubmit");
+  btn.disabled = true;
+  btn.textContent = "Отправляем…";
+  const body = payload();
+  try {
+    const res = await fetch(`${API}/api/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error("Не удалось отправить заявку. Проверьте поля.");
+    const data = await res.json();
+    const failed = data.results.filter(r => !r.ok).map(r => `${nameOf(r.shiftId)}: ${r.message}`).join("\n");
+    if (!data.success) { banner(failed || "Заявку не удалось принять."); return; }
+    done(body, failed);
+  } catch (e) {
+    banner(e.message || "Не удалось отправить заявку. Попробуйте еще раз.");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Отправить заявку";
+  }
+});
+
+// Шаг 3: готово
+
+function done(body, failed) {
+  let text;
+  if (!isShift()) {
+    text = "Администратор свяжется с вами, чтобы подтвердить запись.";
+  } else if (body.firstTime) {
+    text = "Для новичков следующий шаг: собеседование с участником. Администратор позвонит родителю и договорится о времени.";
+  } else {
+    text = "Дальше: анкета и заявление (бланки на сайте лагеря), сканы на rodniknew@mail.ru, затем взнос. Администратор позвонит родителю для подтверждения.";
+  }
+  if (tgInitData) text += "\n\nПодтверждение придет в бот, статус в разделе «Мои записи».";
+  if (failed) text += "\n\nНе приняты:\n" + failed;
+  $("doneText").textContent = text;
+  $("doneArt").innerHTML = art(items.find(e => selected.has(e.id))?.image, 1);
+  show("stepDone");
+}
+
+$("btnBack").addEventListener("click", () => show("stepPick"));
+
+$("btnAgain").addEventListener("click", async () => {
+  // контакт и согласие обычно те же, участника и выбор начинаем заново
+  ["childName", "age"].forEach(id => ($(id).value = ""));
+  choice.firstTime = null;
+  $("firstTime").querySelectorAll("button").forEach(b => b.classList.remove("on"));
+  selected.clear();
+  await loadPrefill();
+  await loadItems();
+  show("stepPick");
+});
+
+loadPrefill();
+loadItems();
