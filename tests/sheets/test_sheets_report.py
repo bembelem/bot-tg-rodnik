@@ -45,6 +45,7 @@ async def test_rows_from_db(session, account, event):
             "да",
             "Анна Петрова",
             "+79001112233",
+            "",
             "другой человек",
             "✅ Подтверждена",
             "да",
@@ -62,8 +63,9 @@ async def test_empty_fields_and_child_name(session, account, event):
 
     assert row[2] == "Петя Иванов"
     assert row[3:6] == ["", "", ""]
-    assert row[9] == "⏳ Ожидает подтверждения"
-    assert row[10:12] == ["нет", ""]
+    assert row[8] == ""
+    assert row[10] == "⏳ Ожидает подтверждения"
+    assert row[11:13] == ["нет", ""]
 
 
 async def test_cancelled_are_skipped(session, account, event):
@@ -127,3 +129,14 @@ async def test_same_titles_get_unique_sheets(session, event):
 
     assert len(titles) == len(set(titles)) == 4
     assert f"Летняя смена #{twin.id}" in titles
+
+
+async def test_companions_column(session, account):
+    family = await events.create(session, "3 смена", with_parents=True)
+    await registrations.register(
+        session, account.id, family.id, participant_name="Петя", companions=["Анна", "Иван"], **FORM
+    )
+
+    row = by_title(await collect(session))[ALL_TITLE][2]
+
+    assert row[HEADER.index("Едут с ребенком")] == "Анна, Иван"

@@ -62,12 +62,20 @@ def _kind(event: Event) -> str:
     return core_texts.EVENT_KINDS.get(event.kind, "Событие")
 
 
+def _parents_mark(event: Event) -> str:
+    return f" ({texts.WITH_PARENTS})" if event.with_parents else ""
+
+
+def _companions_line(names: list[str]) -> str:
+    return f"Едут с ребенком: {', '.join(names)}\n" if names else ""
+
+
 class Handlers:
     """Логика бота без сети: на вход Incoming, на выход экран."""
 
     # callback-кнопки внутри пошагового ввода; остальные кнопки сбрасывают ввод
     FORM_BUTTONS = {
-        *("who", "regkid", "ft", "cok", "cedit", "consent"),
+        *("who", "regkid", "ft", "alone", "cok", "cedit", "consent"),
         *("adm_evok", "adm_bcok"),
     }
 
@@ -199,7 +207,10 @@ class Handlers:
         items = await events.list_active(ctx.session)
         if not items:
             return Screen("Сейчас нет открытых событий.", [home_button()])
-        rows = [[button(f"{_kind(e)}: {e.title}"[:120], f"ev:{e.id}")] for e in items[:LIST_LIMIT]]
+        rows = [
+            [button(f"{_kind(e)}: {e.title}{_parents_mark(e)}"[:120], f"ev:{e.id}")]
+            for e in items[:LIST_LIMIT]
+        ]
         return Screen("📅 Ближайшие события", [*rows, home_button()])
 
     async def cb_ev(self, ctx: Ctx, event_id: str) -> Screen:
@@ -214,7 +225,7 @@ class Handlers:
             + f"📅 {event.date_range}\n"
             f"👶 Возраст: {event.age_range}\n"
             f"💰 {_price(event.price)}\n"
-            f"👥 Записались: {places}"
+            f"👥 Записались: {places}" + (f"\n{texts.WITH_PARENTS}" if event.with_parents else "")
         )
         return Screen(text, [[button("✅ Записаться", f"reg:{event.id}")], back("events")])
 
@@ -226,7 +237,12 @@ class Handlers:
             return Screen(texts.REGISTER_ERRORS[RegisterError.EVENT_INACTIVE], [back("events")])
         if await events.slots_left(ctx.session, event) == 0:
             return Screen(texts.REGISTER_ERRORS[RegisterError.NO_SLOTS], [back(f"ev:{event.id}")])
-        data = {"event_id": event.id, "event_title": event.title, "shift": event.is_shift}
+        data = {
+            "event_id": event.id,
+            "event_title": event.title,
+            "shift": event.is_shift,
+            "with_parents": event.is_shift and event.with_parents,
+        }
         if not event.is_shift:
             data["submitted_by"] = Submitter.PARTICIPANT
             form = self.forms[ctx.inc.user.user_id] = Form("contact", data)
@@ -305,6 +321,26 @@ class Handlers:
         if form is None or first_time not in ("0", "1"):
             return await self._expired(ctx)
         form.data["first_time"] = first_time == "1"
+        if form.data["with_parents"]:
+            form.step = "companions"
+            return Screen(texts.ASK_COMPANIONS, [[button("Ребенок едет один", "alone")]])
+        return await self._ask_contact(ctx, form)
+
+    async def input_companions(self, ctx: Ctx, form: Form, text: str) -> Screen:
+        names = [n.strip() for n in text.replace("\n", ",").split(",") if n.strip()]
+        alone = [[button("Ребенок едет один", "alone")]]
+        if len(names) > 2:
+            return Screen(texts.COMPANIONS_TOO_MANY, alone)
+        if not names or any(len(n) < 2 for n in names):
+            return Screen(texts.COMPANIONS_BAD_NAME, alone)
+        form.data["companions"] = [n[:256] for n in names]
+        return await self._ask_contact(ctx, form)
+
+    async def cb_alone(self, ctx: Ctx) -> Screen:
+        form = self._form(ctx, "companions")
+        if form is None:
+            return await self._expired(ctx)
+        form.data["companions"] = []
         return await self._ask_contact(ctx, form)
 
     def _by_participant(self, form: Form) -> bool:
@@ -376,7 +412,8 @@ class Handlers:
                 f"Смена: {d['event_title']}\n"
                 f"Участник: {d['participant']}, {d['age']} лет\n"
                 f"В лагере: {first}\n"
-                f"Родитель: {d['guardian_name']}, {d['guardian_phone']}"
+                + _companions_line(d.get("companions", []))
+                + f"Родитель: {d['guardian_name']}, {d['guardian_phone']}"
             )
         else:
             lines = (
@@ -401,6 +438,7 @@ class Handlers:
                 "participant_name": d["participant"],
                 "age_at_start": d["age"],
                 "first_time": d["first_time"],
+                "companions": d.get("companions", []),
             }
         else:
             details = {"participant_name": d["guardian_name"]}
@@ -470,7 +508,8 @@ class Handlers:
         return Screen(
             f"📋 {_kind(reg.event)}: {reg.event.title}\n\n"
             f"Участник: {reg.display_name}\n"
-            f"Даты: {reg.event.date_range}\n"
+            + _companions_line(reg.companions)
+            + f"Даты: {reg.event.date_range}\n"
             f"{contact}\n"
             f"Статус: {core_texts.STATUS_LABELS[reg.status]}",
             [*rows, back("regs")],
@@ -676,7 +715,8 @@ class Handlers:
             f"Возраст на начало смены: {reg.age_at_start or '—'}\n"
             f"Город: {reg.city or '—'}\n"
             f"В лагере: {first}\n"
-            f"Ответственный взрослый: {reg.guardian_name}, {reg.guardian_phone}\n"
+            + _companions_line(reg.companions)
+            + f"Ответственный взрослый: {reg.guardian_name}, {reg.guardian_phone}\n"
             f"Подал: {core_texts.SUBMITTER_LABELS.get(reg.submitted_by, reg.submitted_by)}"
             f" ({reg.account.full_name})\n"
             f"Статус: {core_texts.STATUS_LABELS[reg.status]}"

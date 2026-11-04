@@ -84,3 +84,13 @@ def buttons_of(requests: list[TelegramMethod]) -> list[str]:
         for row in getattr(markup, "inline_keyboard", None) or []:
             result += [b.callback_data for b in row if b.callback_data]
     return result
+
+
+def labels_of(requests: list[TelegramMethod]) -> list[str]:
+    """Тексты всех inline-кнопок в ответах."""
+    result = []
+    for r in requests:
+        markup = getattr(r, "reply_markup", None)
+        for row in getattr(markup, "inline_keyboard", None) or []:
+            result += [b.text for b in row]
+    return result

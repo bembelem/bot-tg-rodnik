@@ -295,3 +295,29 @@ async def test_events_get_distinct_preset_images(client, maker, shifts):
     presets = [i for i in images if i != "/media/own.webp"]
     assert len(set(presets)) == len(presets)
     assert all(i.startswith("/webapp/img/presets/") for i in presets)
+
+
+async def test_register_with_companions(client, maker):
+    async with maker() as s:
+        family = await events.create(s, "3 смена", max_participants=3, with_parents=True)
+        await s.commit()
+
+    listed = (await client.get("/api/shifts")).json()[0]
+    res = await client.post(
+        "/api/register", json=form([family.id], companions=["Анна Иванова", "Иван Иванов"])
+    )
+
+    assert listed["withParents"] is True
+    assert res.json()["success"] is True
+    async with maker() as s:
+        reg = await s.scalar(select(Registration))
+    assert reg.companions == ["Анна Иванова", "Иван Иванов"]
+    assert (await client.get("/api/shifts")).json()[0]["slotsLeft"] == 0
+
+
+async def test_too_many_companions_rejected(client, shifts):
+    _, free, _ = shifts
+
+    res = await client.post("/api/register", json=form([free], companions=["А", "Б", "В"]))
+
+    assert res.status_code == 422

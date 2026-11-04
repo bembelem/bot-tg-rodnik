@@ -27,6 +27,9 @@ async def show(
         await target.answer(text, reply_markup=kb)
 
 
+WITH_PARENTS = "👨‍👩‍👧 Можно с родителями"
+
+
 def price_text(event: Event) -> str:
     return f"{event.price} ₽" if event.price > 0 else "Бесплатно"
 
@@ -40,9 +43,11 @@ async def event_card(session: AsyncSession, event: Event) -> str:
         spots = "❌ мест нет"
     else:
         spots = f"свободно {left} из {event.max_participants}"
+    parents = f"{WITH_PARENTS}\n" if event.with_parents else ""
     return (
         f"📌 <b>{escape(event.title)}</b>\n"
-        f"🏷 {texts.EVENT_KINDS[event.kind]}\n\n"
+        f"🏷 {texts.EVENT_KINDS[event.kind]}\n"
+        f"{parents}\n"
         f"📝 {escape(event.description or 'Описание отсутствует')}\n\n"
         f"📅 Даты: {event.date_range}\n"
         f"👧 Возраст: {event.age_range}\n"

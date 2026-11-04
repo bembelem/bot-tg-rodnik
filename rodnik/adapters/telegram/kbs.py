@@ -52,7 +52,10 @@ def faq_kb() -> InlineKeyboardMarkup:
 
 def event_label(event: Event) -> str:
     icon = "🏕" if event.is_shift else "🎯"
-    return f"{icon} {EVENT_KINDS[event.kind]}: {event.title}"
+    label = f"{icon} {EVENT_KINDS[event.kind]}: {event.title}"
+    if event.with_parents:
+        label += " 👨‍👩‍👧"
+    return label
 
 
 def events_kb(events: list[Event]) -> InlineKeyboardMarkup:
@@ -101,6 +104,14 @@ def been_kb() -> InlineKeyboardMarkup:
     kb.button(text="Нет, впервые", callback_data="reg_been_no")
     kb.button(text="❌ Отмена", callback_data="cancel_fsm")
     kb.adjust(2, 1)
+    return kb.as_markup()
+
+
+def companions_kb() -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(text="🧒 Ребенок едет один", callback_data="reg_alone")
+    kb.button(text="❌ Отмена", callback_data="cancel_fsm")
+    kb.adjust(1)
     return kb.as_markup()
 
 

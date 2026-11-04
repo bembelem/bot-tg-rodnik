@@ -4,7 +4,7 @@ import pytest
 from aiogram.methods import AnswerCallbackQuery, SendMessage
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from tg_fake import FakeSession, TgUser, buttons_of, texts_of
+from tg_fake import FakeSession, TgUser, buttons_of, labels_of, texts_of
 
 from rodnik.adapters.telegram import admin as admin_router
 from rodnik.adapters.telegram import catalog, user
@@ -383,3 +383,79 @@ async def test_age_out_of_range_is_refused_on_age_step(parent, session_maker):
     assert "8–16 лет" in refused
     # возраст можно ввести заново, заявка продолжается
     assert "уже был" in texts_of(await parent.send("12"))
+
+
+# Смена «Можно с родителями»
+
+
+@pytest.fixture
+async def family_id(session_maker):
+    async with session_maker() as s:
+        event = await events.create(s, "Семейная смена", max_participants=10, with_parents=True)
+        await s.commit()
+        return event.id
+
+
+async def test_family_shift_two_companions(parent, family_id, session_maker):
+    await parent.send("/start")
+    asked = await fill_shift(parent, family_id, "guardian", "Петя Иванов")
+    assert "поедут вместе с ребенком" in texts_of(asked)
+    assert "reg_alone" in buttons_of(asked)
+
+    contact = await parent.send("Анна <Иванова>, Олег Иванов")
+    assert "ФИО родителя" in texts_of(contact)
+    await parent.send("Анна Иванова")
+    summary = texts_of(await parent.send("8 900 123 45 67"))
+    assert "Едут с ребенком: Анна &lt;Иванова&gt;, Олег Иванов" in summary
+    await parent.click("reg_consent")
+
+    async with session_maker() as s:
+        reg = await s.scalar(select(Registration))
+        assert (reg.companion1, reg.companion2) == ("Анна <Иванова>", "Олег Иванов")
+        assert reg.seats == 3
+
+    detail = texts_of(await parent.click(f"reg_detail_{reg.id}"))
+    assert "Едут с ребенком: Анна &lt;Иванова&gt;, Олег Иванов" in detail
+
+
+async def test_family_shift_child_alone(parent, family_id, session_maker):
+    await fill_shift(parent, family_id, "guardian", "Петя Иванов")
+    await parent.click("reg_alone")
+    await parent.send("Анна Иванова")
+    summary = texts_of(await parent.send("8 900 123 45 67"))
+    assert "Едут с ребенком" not in summary
+    await parent.click("reg_consent")
+
+    async with session_maker() as s:
+        reg = await s.scalar(select(Registration))
+        assert (reg.companion1, reg.companion2) == (None, None)
+        assert reg.seats == 1
+
+
+async def test_family_shift_rejects_bad_companions(parent, family_id):
+    await fill_shift(parent, family_id, "guardian", "Петя Иванов")
+
+    too_many = texts_of(await parent.send("Анна Иванова\nОлег Иванов\nБабушка Нина"))
+    assert "не больше двух" in too_many
+    assert "Анна Иванова" not in too_many
+    assert "ФИО родителей" in texts_of(await parent.send("Анна, О"))
+
+    assert "ФИО родителя" in texts_of(await parent.send("Анна Иванова"))
+
+
+async def test_plain_shift_has_no_companions_step(parent, event_id):
+    asked = await fill_shift(parent, event_id, "guardian", "Петя Иванов")
+
+    assert "поедут вместе" not in texts_of(asked)
+    assert "reg_alone" not in buttons_of(asked)
+
+
+async def test_family_shift_marked_in_list_and_card(parent, event_id, family_id):
+    listed = await parent.click("events_list")
+    assert "Можно с родителями" in texts_of(listed)
+    labels = labels_of(listed)
+    assert "🏕 Смена: Семейная смена 👨‍👩‍👧" in labels
+    assert "🏕 Смена: Летняя <смена>" in labels
+
+    assert "Можно с родителями" in texts_of(await parent.click(f"event_{family_id}"))
+    assert "Можно с родителями" not in texts_of(await parent.click(f"event_{event_id}"))

@@ -478,6 +478,82 @@ async def test_age_out_of_range_is_refused_on_age_step(bot, session_maker):
     assert "уже был" in (await say(bot, PARENT, "12")).text
 
 
+# 6. смена с родителями
+
+
+@pytest.fixture
+async def family_shift(session_maker):
+    async with session_maker() as s:
+        ev = await events.create(s, "3 смена", max_participants=10, with_parents=True)
+        await s.commit()
+        return ev
+
+
+async def _to_companions(bot, event_id):
+    await press(bot, PARENT, f"reg:{event_id}")
+    await press(bot, PARENT, "who:g")
+    await say(bot, PARENT, "Петя Иванов")
+    await say(bot, PARENT, "10")
+    return await press(bot, PARENT, "ft:1")
+
+
+async def test_shift_with_parents_two_companions(bot, family_shift, session_maker):
+    screen = await _to_companions(bot, family_shift.id)
+    assert "ФИО родителей" in screen.text
+    assert payloads(screen) == ["alone"]
+    assert labels(screen) == ["Ребенок едет один"]
+    assert "не больше двух" in (await say(bot, PARENT, "Анна Иванова, Петр Иванов, Бабушка")).text
+    assert "хотя бы 2" in (await say(bot, PARENT, "Анна Иванова, П")).text
+    screen = await say(bot, PARENT, "Анна Иванова, Петр Иванов")
+    assert "ФИО родителя" in screen.text
+    await say(bot, PARENT, "Анна Иванова")
+    screen = await say(bot, PARENT, "+7 900 000-00-00")
+    assert "Едут с ребенком: Анна Иванова, Петр Иванов" in screen.text
+    assert "Заявка принята" in (await press(bot, PARENT, "consent")).text
+
+    reg = await _last_reg(session_maker)
+    assert (reg.companion1, reg.companion2) == ("Анна Иванова", "Петр Иванов")
+    assert reg.seats == 3
+
+    card = await press(bot, PARENT, f"myreg:{reg.id}")
+    assert "Едут с ребенком: Анна Иванова, Петр Иванов" in card.text
+
+
+async def test_shift_with_parents_newline_and_alone(bot, family_shift, session_maker):
+    await _to_companions(bot, family_shift.id)
+    await say(bot, PARENT, "Анна Иванова\nПетр Иванов")
+    await say(bot, PARENT, "Анна Иванова")
+    screen = await say(bot, PARENT, "+7 900 000-00-00")
+    assert "Едут с ребенком: Анна Иванова, Петр Иванов" in screen.text
+
+    await _to_companions(bot, family_shift.id)
+    await press(bot, PARENT, "alone")
+    await say(bot, PARENT, "Анна Иванова")
+    screen = await say(bot, PARENT, "+7 900 000-00-00")
+    assert "Едут с ребенком" not in screen.text
+    await press(bot, PARENT, "consent")
+
+    reg = await _last_reg(session_maker)
+    assert reg.companions == []
+    card = await press(bot, PARENT, f"myreg:{reg.id}")
+    assert "Едут с ребенком" not in card.text
+
+
+async def test_regular_shift_has_no_companions_step(bot, event):
+    screen = await _to_companions(bot, event.id)
+    assert "ФИО родителей" not in screen.text
+    assert "alone" not in payloads(screen)
+    assert "прервалась" in (await press(bot, PARENT, "alone")).text
+
+
+async def test_with_parents_mark_in_list_and_card(bot, event, family_shift):
+    screen = await press(bot, PARENT, "events")
+    assert "Смена: 3 смена (👨‍👩‍👧 Можно с родителями)" in labels(screen)
+    assert "Смена: 1 смена" in labels(screen)
+    assert "Можно с родителями" in (await press(bot, PARENT, f"ev:{family_shift.id}")).text
+    assert "Можно с родителями" not in (await press(bot, PARENT, f"ev:{event.id}")).text
+
+
 async def test_run_survives_unreachable_max_on_start(session_maker, monkeypatch):
     """Если MAX недоступен при старте, бот не роняет процесс, а переходит к polling."""
     from rodnik.adapters.max import bot as max_bot

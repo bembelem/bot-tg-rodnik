@@ -61,6 +61,7 @@ class ShiftOut(BaseModel):
     ageMin: int | None
     ageMax: int | None
     image: str | None
+    withParents: bool
     # None: без ограничений
     slotsLeft: int | None
 
@@ -89,6 +90,8 @@ class RegisterIn(BaseModel):
     guardianName: str = Field(default="", max_length=256)
     guardianPhone: str = Field(max_length=32)
     consent: bool = False
+    # родители, которые едут с ребенком на смену с родителями
+    companions: list[str] = Field(default=[], max_length=2)
     shiftIds: list[int] = Field(min_length=1)
     telegramInitData: str | None = None
 
@@ -153,6 +156,7 @@ def _event_out(event: Event, slots_left: int | None, image: str | None) -> Shift
         ageMin=event.age_min,
         ageMax=event.age_max,
         image=image,
+        withParents=event.with_parents,
         slotsLeft=slots_left,
     )
 
@@ -250,6 +254,7 @@ def create_app(
                     "age_at_start": payload.age,
                     "city": payload.city,
                     "first_time": payload.firstTime,
+                    "companions": payload.companions,
                 }
                 if is_shift
                 else {

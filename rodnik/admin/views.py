@@ -116,6 +116,8 @@ class RegistrationAdmin(ModelView, model=Registration):
         Registration.first_time,
         Registration.guardian_name,
         Registration.guardian_phone,
+        Registration.companion1,
+        Registration.companion2,
         Registration.submitted_by,
         Registration.consent_at,
         Registration.status,
@@ -143,6 +145,8 @@ class RegistrationAdmin(ModelView, model=Registration):
         "paid": "Оплачено",
         "comment": "Комментарий заявителя",
         "admin_comment": "Комментарий админа",
+        "companion1": "Едет с ребенком: родитель 1",
+        "companion2": "Едет с ребенком: родитель 2",
         "created_at": "Дата заявки",
         "updated_at": "Изменено",
     }
@@ -189,6 +193,8 @@ class RegistrationAdmin(ModelView, model=Registration):
         Registration.first_time,
         Registration.guardian_name,
         Registration.guardian_phone,
+        Registration.companion1,
+        Registration.companion2,
         Registration.paid,
         Registration.comment,
         Registration.admin_comment,
@@ -280,7 +286,14 @@ class RegistrationAdmin(ModelView, model=Registration):
             return reg
 
     async def on_model_change(self, data: dict, model, is_created: bool, request: Request) -> None:
-        for field in ("participant_name", "city", "comment", "admin_comment"):
+        for field in (
+            "participant_name",
+            "city",
+            "comment",
+            "admin_comment",
+            "companion1",
+            "companion2",
+        ):
             if field in data:
                 data[field] = (data[field] or "").strip() or None
         if "guardian_phone" in data:
@@ -329,7 +342,7 @@ class RegistrationAdmin(ModelView, model=Registration):
 
 
 def _places(event: Event, _) -> str:
-    taken = sum(1 for r in event.registrations if r.status in ACTIVE_STATUSES)
+    taken = sum(r.seats for r in event.registrations if r.status in ACTIVE_STATUSES)
     if event.max_participants is None:
         text = f"занято {taken}, без лимита"
     else:
@@ -384,6 +397,7 @@ class EventAdmin(ModelView, model=Event):
     column_details_list = [
         Event.id,
         Event.kind,
+        Event.with_parents,
         Event.title,
         Event.description,
         Event.start_date,
@@ -399,6 +413,7 @@ class EventAdmin(ModelView, model=Event):
     column_labels = {
         "id": "№",
         "kind": "Тип",
+        "with_parents": "Можно с родителями",
         "title": "Название",
         "description": "Описание",
         "start_date": "Начало",
@@ -422,6 +437,7 @@ class EventAdmin(ModelView, model=Event):
     }
     column_formatters_detail = {
         **column_formatters,
+        "with_parents": lambda m, _: yes_no(m.with_parents),
         "age_min": lambda m, _: m.age_min,
         "created_at": lambda m, _: _datetime(m.created_at),
     }
@@ -432,6 +448,7 @@ class EventAdmin(ModelView, model=Event):
 
     form_columns = [
         Event.kind,
+        Event.with_parents,
         Event.title,
         Event.description,
         Event.start_date,
@@ -451,6 +468,11 @@ class EventAdmin(ModelView, model=Event):
             "description": "Смена: ребенок и родитель. Мероприятие: только ФИО и телефон.",
         },
         "max_participants": {"label": "Лимит мест", "description": "Пусто: без ограничений"},
+        "with_parents": {
+            "label": "Можно с родителями",
+            "description": "Только для смен. В заявке на ребенка можно указать до двух "
+            "родителей, которые поедут с ним. Каждый занимает место из лимита.",
+        },
         "image": {
             "label": "Картинка из набора",
             "choices": [("", "Автоматически")]

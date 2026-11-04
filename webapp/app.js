@@ -59,7 +59,8 @@ function renderCards() {
           <button class="pill" type="button"></button>
         </div>
       </div>`;
-    card.querySelector(".kind").textContent = e.kind === "event" ? "Мероприятие" : "Смена";
+    card.querySelector(".kind").textContent =
+      e.kind === "event" ? "Мероприятие" : e.withParents ? "Смена · можно с родителями" : "Смена";
     card.querySelector(".card-title").textContent = e.name;
     const meta = [e.time, e.ages, e.price ? `${e.price.toLocaleString("ru-RU")} ₽` : "Бесплатно"];
     card.querySelector(".card-meta").textContent = meta.filter(Boolean).join(" · ");
@@ -111,6 +112,11 @@ function openForm() {
     chosen.appendChild(chip);
   });
   $("shiftFields").hidden = !isShift();
+  // родителей спрашиваем, если среди выбранных есть смена с родителями
+  const family = items.filter(e => selected.has(e.id) && e.withParents);
+  $("fCompanions").hidden = !family.length;
+  $("companionsHint").textContent = "Одно или оба поля можно оставить пустым. Каждый родитель занимает место на смене."
+    + (family.length < selected.size ? ` Только для: ${family.map(e => e.name).join(", ")}.` : "");
   ageHint();
   if (val("age")) checkAge();
   updateLabels();
@@ -192,7 +198,7 @@ function formatPhone(raw) {
   return [v.slice(0, 3), v.slice(3, 6), v.slice(6, 8), v.slice(8)].filter(Boolean).join(" ");
 }
 $("phone").addEventListener("input", function () { this.value = formatPhone(this.value); clearErr("fPhone"); });
-[["childName", "fChild"], ["contactName", "fName"]].forEach(([id, f]) =>
+[["childName", "fChild"], ["contactName", "fName"], ["companion1", "fCompanions"], ["companion2", "fCompanions"]].forEach(([id, f]) =>
   $(id).addEventListener("input", () => clearErr(f)));
 $("age").addEventListener("input", checkAge);
 $("contactName").addEventListener("input", () => $("prefillNote").classList.remove("visible"));
@@ -243,6 +249,7 @@ function validate() {
       check(words(val("childName")) >= 2, "fChild"),
       check(!ageProblem(), "fAge") && checkAge(),
       check(choice.firstTime !== null, "fBeen"),
+      check($("fCompanions").hidden || companions().every(c => words(c) >= 2), "fCompanions"),
     );
   }
   const consent = $("consent").checked;
@@ -251,6 +258,8 @@ function validate() {
   if (!valid) document.querySelector(".error")?.scrollIntoView({ behavior: "smooth", block: "center" });
   return valid;
 }
+
+const companions = () => ["companion1", "companion2"].map(val).filter(Boolean);
 
 function payload() {
   const base = {
@@ -269,6 +278,7 @@ function payload() {
     age: Number(val("age")),
     firstTime: choice.firstTime === "true",
     guardianName: val("contactName"),
+    companions: $("fCompanions").hidden ? [] : companions(),
   };
 }
 

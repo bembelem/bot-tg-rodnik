@@ -7,7 +7,7 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;1,600&family=Nunito:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
 <div class="hero" id="hero">
@@ -66,6 +66,14 @@
           </div>
           <div class="err">Выберите вариант</div>
         </div>
+
+        <div class="field" id="fCompanions" hidden>
+          <div class="label">Родители, которые поедут с ребенком</div>
+          <input type="text" id="companion1" placeholder="Иванова Анна Сергеевна" autocomplete="off">
+          <input type="text" id="companion2" placeholder="Иванов Сергей Петрович" autocomplete="off" style="margin-top:8px">
+          <div class="err">Напишите фамилию и имя</div>
+          <div class="hint" id="companionsHint">Одно или оба поля можно оставить пустым. Каждый родитель занимает место на смене.</div>
+        </div>
       </div>
 
       <div class="field" id="fName">
@@ -108,7 +116,7 @@
 
 <div class="next-bar" id="nextBar"><button class="pill" id="btnNext">Далее</button></div>
 
-<script src="art.js?v=10"></script>
-<script src="app.js?v=10"></script>
+<script src="art.js?v=11"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>

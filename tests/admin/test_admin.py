@@ -333,3 +333,10 @@ async def test_event_without_image_is_auto(admin, session_maker):
 
     async with session_maker() as s:
         assert (await events.get(s, 1)).image is None
+
+
+async def test_event_with_parents_flag(admin, session_maker):
+    await admin.post("/admin/event/create", data=EVENT_FORM | {"with_parents": "y"})
+
+    async with session_maker() as s:
+        assert (await events.get(s, 1)).with_parents is True

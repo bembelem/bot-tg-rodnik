@@ -183,12 +183,15 @@ async def page_reg_detail(call: CallbackQuery, m, session: AsyncSession, account
         return
     await call.answer()
     contact_label = "🧑 Родитель" if reg.event.is_shift else "📞 Контакт"
+    companions = reg.companions
+    going = f"👨‍👩‍👧 Едут с ребенком: {escape(', '.join(companions))}\n" if companions else ""
     text = (
         f"📝 <b>Запись #{reg.id}</b>\n\n"
         f"📅 {texts.EVENT_KINDS[reg.event.kind]}: {escape(reg.event.title)}\n"
         f"👤 Участник: {escape(reg.display_name)}\n"
         f"📍 Статус: {texts.STATUS_LABELS.get(reg.status, reg.status)}\n"
         f"{contact_label}: {escape(reg.guardian_name)}, {reg.guardian_phone}\n"
+        f"{going}"
         f"🗓️ Дата заявки: {reg.created_at:%d.%m.%Y %H:%M}"
     )
     can_cancel = reg.status != RegistrationStatus.CANCELLED
