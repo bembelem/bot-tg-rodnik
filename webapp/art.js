@@ -1,4 +1,23 @@
-// Пейзажи для шапки и карточек: три голубые палитры по кругу, коралл только акцентом
+// Иллюстрации из img/, по кругу. Если файл не загрузился, рисуем пейзаж кодом
+const CARD_IMAGES = ["img/card-1.webp", "img/card-2.webp", "img/card-3.webp", "img/card-4.webp"];
+
+function art(i) {
+  const src = CARD_IMAGES[i % CARD_IMAGES.length];
+  return `<img src="${src}" alt="" loading="lazy" data-fallback="${i}">`;
+}
+
+function heroArt() {
+  return `<img src="img/hero.webp" alt="" data-fallback="hero">`;
+}
+
+document.addEventListener("error", e => {
+  const img = e.target;
+  if (!(img instanceof HTMLImageElement) || img.dataset.fallback === undefined) return;
+  const key = img.dataset.fallback;
+  img.outerHTML = key === "hero" ? landscape(0, { key: "hero", noSky: true }) : landscape(Number(key));
+}, true);
+
+// Запасные пейзажи: три голубые палитры по кругу, коралл только акцентом
 const PALETTES = [
   { sky: ["#eaf3ef", "#d3e8e2"], sun: "#f7faf4", far: "#b3d0cb", near: "#86b0aa",
     lake: "#d6ece7", hill: "#a3bf9f", trees: "#3f6158", bush: "#e07a5f" },

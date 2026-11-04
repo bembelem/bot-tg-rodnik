@@ -16,7 +16,7 @@ if (tg && tg.initData) {
   tg.setBackgroundColor?.("#e4f1ee");
 }
 
-$("hero").insertAdjacentHTML("afterbegin", landscape(0, { key: "hero", noSky: true }));
+$("hero").insertAdjacentHTML("afterbegin", heroArt());
 
 const kindOf = () => items.find(e => selected.has(e.id))?.kind;
 const isShift = () => kindOf() !== "event";
@@ -48,7 +48,7 @@ function renderCards() {
     const card = document.createElement("article");
     card.className = "card" + (full ? " full" : "") + (selected.has(e.id) ? " selected" : "");
     card.innerHTML = `
-      <div class="card-art">${landscape(i)}</div>
+      <div class="card-art">${art(i)}</div>
       <div class="card-body">
         <div class="kind"></div>
         <div class="card-title"></div>
@@ -316,7 +316,7 @@ function done(body, failed) {
   if (tgInitData) text += "\n\nПодтверждение придет в бот, статус в разделе «Мои записи».";
   if (failed) text += "\n\nНе приняты:\n" + failed;
   $("doneText").textContent = text;
-  $("doneArt").innerHTML = landscape(1, { key: "done" });
+  $("doneArt").innerHTML = art(1);
   show("stepDone");
 }
 
