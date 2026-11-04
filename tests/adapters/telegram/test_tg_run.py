@@ -34,3 +34,18 @@ async def test_run_survives_unreachable_telegram_on_start():
     await tg_bot.run(bot, dp)
 
     assert dp.polled and bot.closed
+
+
+async def test_bad_token_does_not_stop_other_services():
+    from aiogram.exceptions import TelegramUnauthorizedError
+    from aiogram.methods import GetMe
+
+    class BadTokenDispatcher(FakeDispatcher):
+        async def start_polling(self, bot, **kwargs):
+            raise TelegramUnauthorizedError(method=GetMe(), message="Unauthorized")
+
+    bot = Unreachable()
+
+    await tg_bot.run(bot, BadTokenDispatcher())
+
+    assert bot.closed
