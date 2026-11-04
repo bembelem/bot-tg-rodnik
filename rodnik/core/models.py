@@ -126,6 +126,8 @@ class Event(Base):
     age_min: Mapped[int | None] = mapped_column(Integer)
     age_max: Mapped[int | None] = mapped_column(Integer)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # смена, куда с ребенком могут поехать родители: до двух в одной заявке
+    with_parents: Mapped[bool] = mapped_column(Boolean, default=False)
     # адрес картинки карточки; None: свободная из набора по умолчанию
     image: Mapped[str | None] = mapped_column(String(256))
 
@@ -189,10 +191,22 @@ class Registration(Base):
     # заполняет админ
     paid: Mapped[bool] = mapped_column(Boolean, default=False)
     admin_comment: Mapped[str | None] = mapped_column(Text)
+    # родители, которые едут вместе с ребенком (смена with_parents)
+    companion1: Mapped[str | None] = mapped_column(String(256))
+    companion2: Mapped[str | None] = mapped_column(String(256))
 
     event: Mapped[Event] = relationship(back_populates="registrations")
     account: Mapped[Account] = relationship(back_populates="registrations")
     child: Mapped[Child | None] = relationship(back_populates="registrations")
+
+    @property
+    def companions(self) -> list[str]:
+        return [c for c in (self.companion1, self.companion2) if c]
+
+    @property
+    def seats(self) -> int:
+        """Мест занимает заявка: ребенок и сопровождающие родители."""
+        return 1 + len(self.companions)
 
     @property
     def display_name(self) -> str:

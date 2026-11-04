@@ -101,3 +101,24 @@ def test_event_image_column(tmp_path, monkeypatch):
     with sqlite3.connect(db) as conn:
         columns = [r[1] for r in conn.execute("PRAGMA table_info(events)")]
     assert "image" not in columns
+
+
+def test_with_parents_columns(tmp_path, monkeypatch):
+    db = tmp_path / "db.sqlite3"
+    monkeypatch.setenv("DB_URL", f"sqlite+aiosqlite:///{db.as_posix()}")
+    cfg = alembic_config()
+
+    command.upgrade(cfg, "d4e6f8a0b2c3")
+    with sqlite3.connect(db) as conn:
+        conn.execute("INSERT INTO events (id, title) VALUES (1, 'Смена')")
+
+    command.upgrade(cfg, "head")
+    with sqlite3.connect(db) as conn:
+        assert conn.execute("SELECT with_parents FROM events").fetchall() == [(0,)]
+        columns = [r[1] for r in conn.execute("PRAGMA table_info(registrations)")]
+    assert {"companion1", "companion2"} <= set(columns)
+
+    command.downgrade(cfg, "d4e6f8a0b2c3")
+    with sqlite3.connect(db) as conn:
+        columns = [r[1] for r in conn.execute("PRAGMA table_info(registrations)")]
+    assert "companion1" not in columns

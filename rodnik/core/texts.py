@@ -50,7 +50,9 @@ def new_registration(event: Event, participant: str, reg: Registration) -> str:
         return head + f"Телефон: {reg.guardian_phone}\n" + status
     text = (
         head + f"Родитель: {reg.guardian_name}, {reg.guardian_phone}\n"
-        f"Подал: {SUBMITTER_LABELS.get(reg.submitted_by, reg.submitted_by)}\n" + status
+        f"Подал: {SUBMITTER_LABELS.get(reg.submitted_by, reg.submitted_by)}\n"
+        + (f"Едут с ребенком: {', '.join(reg.companions)}\n" if reg.companions else "")
+        + status
     )
     if reg.submitted_by != Submitter.GUARDIAN:
         text += "\n\n⚠️ Заявку подал не родитель. Свяжитесь со взрослым перед подтверждением."

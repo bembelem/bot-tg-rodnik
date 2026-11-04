@@ -252,3 +252,39 @@ async def test_age_out_of_range_is_rejected(session, account):
         session, account.id, kids.id, participant_name="Петя", age_at_start=16, **FORM
     )
     assert reg.age_at_start == 16
+
+
+async def test_companions_take_seats(session, account):
+    family = await events.create(session, "3 смена", max_participants=4, with_parents=True)
+
+    reg = await registrations.register(
+        session,
+        account.id,
+        family.id,
+        participant_name="Петя",
+        companions=["Анна Иванова", "  ", "Иван Иванов"],
+        admins=ADMINS,
+        **FORM,
+    )
+
+    assert reg.companions == ["Анна Иванова", "Иван Иванов"]
+    assert await events.slots_left(session, family) == 1
+    notice = (await session.scalars(select(Delivery))).all()[-1].text
+    assert "Едут с ребенком: Анна Иванова, Иван Иванов" in notice
+    # на одно оставшееся место заявку с родителем не принять
+    with pytest.raises(RegistrationError) as err:
+        await registrations.register(
+            session, account.id, family.id, participant_name="Оля", companions=["Анна"], **FORM
+        )
+    assert err.value.reason == RegisterError.NO_SLOTS
+    await registrations.register(session, account.id, family.id, participant_name="Оля", **FORM)
+    assert await events.slots_left(session, family) == 0
+
+
+async def test_companions_ignored_without_flag(session, account, event):
+    reg = await registrations.register(
+        session, account.id, event.id, participant_name="Петя", companions=["Анна"], **FORM
+    )
+
+    assert reg.companions == []
+    assert reg.seats == 1

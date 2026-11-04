@@ -1,7 +1,7 @@
 from datetime import date
 
+from sqlalchemy import case, func, select
 from sqlalchemy import delete as sql_delete
-from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from rodnik.core.models import ACTIVE_STATUSES, Event, EventKind, Registration
@@ -40,9 +40,15 @@ async def get(session: AsyncSession, event_id: int) -> Event | None:
 
 
 async def participants_count(session: AsyncSession, event_id: int) -> int:
+    """Занятые места: ребенок и сопровождающие родители каждой активной заявки."""
+    seats = (
+        1
+        + case((Registration.companion1.is_not(None), 1), else_=0)
+        + case((Registration.companion2.is_not(None), 1), else_=0)
+    )
     return (
         await session.scalar(
-            select(func.count(Registration.id)).where(
+            select(func.sum(seats)).where(
                 Registration.event_id == event_id, Registration.status.in_(ACTIVE_STATUSES)
             )
         )
@@ -68,9 +74,11 @@ async def create(
     age_min: int | None = None,
     age_max: int | None = None,
     kind: EventKind = EventKind.SHIFT,
+    with_parents: bool = False,
 ) -> Event:
     event = Event(
         kind=kind,
+        with_parents=with_parents,
         title=title,
         description=description,
         start_date=start_date,

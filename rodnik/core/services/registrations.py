@@ -1,5 +1,5 @@
 import re
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -79,6 +79,7 @@ async def register(
     city: str | None = None,
     first_time: bool | None = None,
     comment: str | None = None,
+    companions: Sequence[str] = (),
     admins: Collection[Recipient] = (),
 ) -> Registration:
     """Принимает заявку на ребенка из профиля или другого участника и уведомляет админов.
@@ -136,7 +137,14 @@ async def register(
     if already:
         raise RegistrationError(RegisterError.ALREADY_REGISTERED)
 
-    if await events.slots_left(session, event) == 0:
+    # сопровождающие родители только на сменах с родителями, не больше двух
+    going = [" ".join(c.split())[:256] for c in companions if c and c.strip()]
+    if not event.with_parents:
+        going = []
+    if len(going) > 2:
+        raise ValueError("не больше двух сопровождающих")
+    left = await events.slots_left(session, event)
+    if left is not None and left < 1 + len(going):
         raise RegistrationError(RegisterError.NO_SLOTS)
 
     reg = Registration(
@@ -152,6 +160,8 @@ async def register(
         age_at_start=age_at_start,
         city=city.strip() if city else None,
         first_time=first_time,
+        companion1=going[0] if going else None,
+        companion2=going[1] if len(going) > 1 else None,
     )
     session.add(reg)
     await session.flush()
