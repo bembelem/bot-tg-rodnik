@@ -1,13 +1,12 @@
+---
 meta:
   environment: python
   toolchain:
     name: pip
-    version: "3.13"
-
+    version: 3.13
 build:
   requirementsPath: requirements.txt
-
 run:
   persistenceMount: /data
   containerPort: 8000
-  command: python3 -m rodnik.main
+  command: rodnik/main.py
