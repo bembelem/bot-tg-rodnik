@@ -10,4 +10,4 @@ build:
 run:
   persistenceMount: /data
   containerPort: 8000
-  command: python3 main.py
+  command: python3 -u -X faulthandler main.py
