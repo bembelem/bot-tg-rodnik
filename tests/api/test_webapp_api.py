@@ -281,3 +281,25 @@ async def test_age_out_of_range_via_api(client, maker):
     assert (listed["ageMin"], listed["ageMax"]) == (8, 16)
     assert res.json()["success"] is False
     assert res.json()["results"][0]["error"] == "age_out_of_range"
+
+
+async def test_events_get_distinct_preset_images(client, maker, shifts):
+    async with maker() as s:
+        own = await events.create(s, "Своя картинка")
+        own.image = "/media/own.webp"
+        await s.commit()
+
+    images = [i["image"] for i in (await client.get("/api/shifts")).json()]
+
+    assert "/media/own.webp" in images
+    presets = [i for i in images if i != "/media/own.webp"]
+    assert len(set(presets)) == len(presets)
+    assert all(i.startswith("/webapp/img/presets/") for i in presets)
+
+
+async def test_hero_image_is_not_given_automatically(client, shifts):
+    from rodnik import media
+
+    images = [i["image"] for i in (await client.get("/api/shifts")).json()]
+
+    assert media.HERO_URL not in images

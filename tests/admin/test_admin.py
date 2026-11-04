@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from helpers import FORM
 from sqlalchemy import func, select
 
+from rodnik import media
 from rodnik.admin import mount
 from rodnik.core.models import Account, Channel, Delivery, Registration, RegistrationStatus
 from rodnik.core.services import accounts, children, events, registrations
@@ -277,3 +278,58 @@ async def test_create_event_with_kind(admin, session_maker):
     assert event.kind == "event"
     listing = await admin.get("/admin/event/list")
     assert "Мероприятие" in listing.text
+
+
+EVENT_FORM = {
+    "kind": "shift",
+    "title": "Смена с картинкой",
+    "description": "",
+    "start_date": "",
+    "end_date": "",
+    "price": "0",
+    "max_participants": "",
+    "age_min": "",
+    "age_max": "",
+    "is_active": "y",
+    "save": "Save",
+}
+
+
+async def test_event_image_from_presets(admin, session_maker):
+    preset = media.preset_urls()[2]
+
+    page = await admin.get("/admin/event/create")
+    response = await admin.post("/admin/event/create", data=EVENT_FORM | {"image": preset})
+
+    assert "Картинка 3" in page.text
+    assert response.status_code in (302, 303)
+    async with session_maker() as s:
+        assert (await events.get(s, 1)).image == preset
+
+
+async def test_event_image_upload(session_maker, tmp_path):
+    from admin_helpers import LOGIN
+    from conftest import client_for
+
+    app = FastAPI()
+    mount(app, session_maker, make_settings(DB_URL=f"sqlite+aiosqlite:///{tmp_path}/db.sqlite3"))
+    async with client_for(app) as client:
+        await client.post("/admin/login", data=LOGIN)
+        response = await client.post(
+            "/admin/event/create",
+            data=EVENT_FORM | {"image": ""},
+            files={"image_file": ("winter.png", b"\x89PNG fake", "image/png")},
+        )
+
+    assert response.status_code in (302, 303)
+    async with session_maker() as s:
+        image = (await events.get(s, 1)).image
+    assert image.startswith("/media/") and image.endswith(".png")
+    assert (tmp_path / "uploads" / image.removeprefix("/media/")).read_bytes() == b"\x89PNG fake"
+
+
+async def test_event_without_image_is_auto(admin, session_maker):
+    await admin.post("/admin/event/create", data=EVENT_FORM | {"image": ""})
+
+    async with session_maker() as s:
+        assert (await events.get(s, 1)).image is None

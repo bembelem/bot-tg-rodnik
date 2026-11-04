@@ -8,8 +8,9 @@ from sqlalchemy import Select, String, cast, or_, select
 from sqlalchemy.orm import selectinload
 from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
-from wtforms import Form, SelectField
+from wtforms import FileField, Form, SelectField
 
+from rodnik import media
 from rodnik.admin.export import participants_csv, yes_no
 from rodnik.admin.filters import (
     ChoiceFilter,
@@ -24,6 +25,7 @@ from rodnik.admin.forms import (
     registration_create_form,
     tri_state,
 )
+from rodnik.config import Settings
 from rodnik.core.models import (
     ACTIVE_STATUSES,
     Account,
@@ -339,6 +341,28 @@ def _places(event: Event, _) -> str:
     )
 
 
+PRESETS = media.preset_urls()
+
+
+def _preset_gallery() -> Markup:
+    """Превью картинок набора с номерами под полем выбора."""
+    items = Markup("").join(
+        Markup(
+            '<figure style="display:inline-block;margin:4px;text-align:center">'
+            '<img src="{}" style="width:120px;border-radius:8px;display:block">'
+            "<figcaption>{}</figcaption></figure>"
+        ).format(url, i)
+        for i, url in enumerate(PRESETS, 1)
+    )
+    return Markup("Если не выбрать, достанется свободная картинка из набора.<br>") + items
+
+
+def _thumb(event: Event, _) -> Markup | str:
+    if not event.image:
+        return "авто"
+    return Markup('<img src="{}" style="height:48px;border-radius:6px">').format(event.image)
+
+
 class EventAdmin(ModelView, model=Event):
     name = "Смена или мероприятие"
     name_plural = "Смены и мероприятия"
@@ -355,6 +379,7 @@ class EventAdmin(ModelView, model=Event):
         Event.max_participants,
         Event.age_min,
         Event.is_active,
+        Event.image,
     ]
     column_details_list = [
         Event.id,
@@ -368,6 +393,7 @@ class EventAdmin(ModelView, model=Event):
         Event.age_min,
         Event.age_max,
         Event.is_active,
+        Event.image,
         Event.created_at,
     ]
     column_labels = {
@@ -382,10 +408,12 @@ class EventAdmin(ModelView, model=Event):
         "age_min": "Возраст от",
         "age_max": "Возраст до",
         "is_active": "Запись открыта",
+        "image": "Картинка",
         "created_at": "Создано",
     }
     column_formatters = {
         "kind": lambda m, _: EVENT_KINDS.get(m.kind, m.kind),
+        "image": _thumb,
         "max_participants": _places,
         "age_min": lambda m, _: m.age_range,
         "is_active": lambda m, _: yes_no(m.is_active),
@@ -413,8 +441,9 @@ class EventAdmin(ModelView, model=Event):
         Event.age_min,
         Event.age_max,
         Event.is_active,
+        Event.image,
     ]
-    form_overrides = {"kind": SelectField}
+    form_overrides = {"kind": SelectField, "image": SelectField}
     form_args = {
         "kind": {
             "label": "Тип",
@@ -422,7 +451,35 @@ class EventAdmin(ModelView, model=Event):
             "description": "Смена: ребенок и родитель. Мероприятие: только ФИО и телефон.",
         },
         "max_participants": {"label": "Лимит мест", "description": "Пусто: без ограничений"},
+        "image": {
+            "label": "Картинка из набора",
+            "choices": [("", "Автоматически")]
+            + [(url, f"Картинка {i}") for i, url in enumerate(PRESETS, 1)],
+            # загруженная картинка не входит в список, но остается выбранной
+            "validate_choice": False,
+            "description": _preset_gallery(),
+        },
     }
+    # задается в mount: нужна папка для загрузок
+    settings: Settings | None = None
+
+    async def scaffold_form(self, rules: list[str] | None = None) -> type[Form]:
+        form = await super().scaffold_form(rules)
+
+        class EventForm(form):
+            image_file = FileField(
+                "Или своя картинка",
+                description="JPG, PNG или WebP до 5 МБ, лучше горизонтальная. Заменит выбор выше.",
+            )
+
+        return EventForm
+
+    async def on_model_change(self, data: dict, model, is_created: bool, request: Request) -> None:
+        upload = data.pop("image_file", None)
+        if upload is not None and getattr(upload, "filename", ""):
+            data["image"] = media.save_upload(self.settings, upload.filename, await upload.read())
+        elif not data.get("image"):
+            data["image"] = None
 
     def list_query(self, request: Request) -> Select:
         return select(Event).options(selectinload(Event.registrations))

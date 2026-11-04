@@ -1,13 +1,16 @@
-// Иллюстрации из img/, по кругу. Если файл не загрузился, рисуем пейзаж кодом
-const CARD_IMAGES = ["img/card-1.webp", "img/card-2.webp", "img/card-3.webp", "img/card-4.webp"];
-
-function art(i) {
-  const src = CARD_IMAGES[i % CARD_IMAGES.length];
-  return `<img src="${src}" alt="" loading="lazy" data-fallback="${i}">`;
+// Картинку события выдает сервер. Если ее нет или файл не загрузился, рисуем пейзаж кодом
+function art(src, i) {
+  if (!src) return landscape(i);
+  const img = document.createElement("img");
+  img.src = src;
+  img.alt = "";
+  img.loading = "lazy";
+  img.dataset.fallback = i;
+  return img.outerHTML;
 }
 
 function heroArt() {
-  return `<img src="img/hero.webp" alt="" data-fallback="hero">`;
+  return `<img src="img/presets/01.webp" alt="" data-fallback="hero">`;
 }
 
 document.addEventListener("error", e => {

@@ -12,8 +12,8 @@ const tg = window.Telegram?.WebApp;
 if (tg && tg.initData) {
   tgInitData = tg.initData;
   tg.expand();
-  tg.setHeaderColor?.("#e4f1ee");
-  tg.setBackgroundColor?.("#e4f1ee");
+  tg.setHeaderColor?.("#e6f3fb");
+  tg.setBackgroundColor?.("#e6f3fb");
 }
 
 $("hero").insertAdjacentHTML("afterbegin", heroArt());
@@ -48,7 +48,7 @@ function renderCards() {
     const card = document.createElement("article");
     card.className = "card" + (full ? " full" : "") + (selected.has(e.id) ? " selected" : "");
     card.innerHTML = `
-      <div class="card-art">${art(i)}</div>
+      <div class="card-art">${art(e.image, i)}</div>
       <div class="card-body">
         <div class="kind"></div>
         <div class="card-title"></div>
@@ -316,7 +316,7 @@ function done(body, failed) {
   if (tgInitData) text += "\n\nПодтверждение придет в бот, статус в разделе «Мои записи».";
   if (failed) text += "\n\nНе приняты:\n" + failed;
   $("doneText").textContent = text;
-  $("doneArt").innerHTML = art(1);
+  $("doneArt").innerHTML = art(items.find(e => selected.has(e.id))?.image, 1);
   show("stepDone");
 }
 

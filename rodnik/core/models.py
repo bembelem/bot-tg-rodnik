@@ -126,6 +126,8 @@ class Event(Base):
     age_min: Mapped[int | None] = mapped_column(Integer)
     age_max: Mapped[int | None] = mapped_column(Integer)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # адрес картинки карточки; None: свободная из набора по умолчанию
+    image: Mapped[str | None] = mapped_column(String(256))
 
     registrations: Mapped[list["Registration"]] = relationship(
         back_populates="event", cascade="all, delete-orphan"

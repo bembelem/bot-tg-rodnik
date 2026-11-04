@@ -7,6 +7,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from rodnik.core.models import ACTIVE_STATUSES, Event, EventKind, Registration
 
 
+def assign_images(events: list[Event], presets: list[str]) -> dict[int, str]:
+    """Картинка каждого события: своя или первая свободная из набора.
+
+    Свободные раздаются по порядку id, поэтому у события картинка не меняется,
+    пока не изменился состав событий. Если набор кончился, идем по кругу.
+    """
+    result = {e.id: e.image for e in events if e.image}
+    if not presets:
+        return result
+    used = set(result.values())
+    free = [p for p in presets if p not in used]
+    for i, event in enumerate(sorted((e for e in events if not e.image), key=lambda e: e.id)):
+        result[event.id] = free[i] if i < len(free) else presets[event.id % len(presets)]
+    return result
+
+
 async def list_active(session: AsyncSession) -> list[Event]:
     result = await session.scalars(
         select(Event).where(Event.is_active.is_(True)).order_by(Event.start_date)

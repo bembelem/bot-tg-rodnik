@@ -23,6 +23,7 @@ from loguru import logger
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from rodnik import media
 from rodnik.config import ROOT, Settings
 from rodnik.core.models import Account, Channel, Event, EventKind, Submitter
 from rodnik.core.services import accounts, events, notifications, registrations
@@ -59,6 +60,7 @@ class ShiftOut(BaseModel):
     ages: str | None
     ageMin: int | None
     ageMax: int | None
+    image: str | None
     # None: без ограничений
     slotsLeft: int | None
 
@@ -138,7 +140,7 @@ def confirmation_text(participant: str, titles: list[str], is_shift: bool = True
     )
 
 
-def _event_out(event: Event, slots_left: int | None) -> ShiftOut:
+def _event_out(event: Event, slots_left: int | None, image: str | None) -> ShiftOut:
     ages = None if event.age_range == "Без ограничений" else event.age_range
     return ShiftOut(
         id=event.id,
@@ -150,6 +152,7 @@ def _event_out(event: Event, slots_left: int | None) -> ShiftOut:
         ages=ages,
         ageMin=event.age_min,
         ageMax=event.age_max,
+        image=image,
         slotsLeft=slots_left,
     )
 
@@ -205,9 +208,10 @@ def create_app(
 
     @app.get("/api/shifts", response_model=list[ShiftOut])
     async def get_shifts(session: SessionDep):
+        active = await events.list_active(session)
+        images = events.assign_images(active, media.auto_presets())
         return [
-            _event_out(e, await events.slots_left(session, e))
-            for e in await events.list_active(session)
+            _event_out(e, await events.slots_left(session, e), images.get(e.id)) for e in active
         ]
 
     @app.post("/api/prefill", response_model=PrefillOut)
@@ -286,6 +290,10 @@ def create_app(
         )
         await session.commit()
         return RegisterOut(success=True, created=len(titles), results=results)
+
+    uploads = media.uploads_dir(settings)
+    uploads.mkdir(parents=True, exist_ok=True)
+    app.mount("/media", StaticFiles(directory=uploads), name="media")
 
     if WEBAPP_DIR.is_dir():
         app.mount("/webapp", StaticFiles(directory=WEBAPP_DIR, html=True), name="webapp")

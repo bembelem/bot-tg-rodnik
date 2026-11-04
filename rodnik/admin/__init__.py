@@ -44,4 +44,6 @@ def mount(
     for view in admin.views:
         if isinstance(view, RegistrationAdmin):
             view.admins = settings.admins
+        if isinstance(view, EventAdmin):
+            view.settings = settings
     return admin

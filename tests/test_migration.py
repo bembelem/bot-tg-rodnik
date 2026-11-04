@@ -85,3 +85,19 @@ def test_event_kind_defaults_to_shift(tmp_path, monkeypatch):
     with sqlite3.connect(db) as conn:
         columns = [r[1] for r in conn.execute("PRAGMA table_info(events)")]
     assert "kind" not in columns
+
+
+def test_event_image_column(tmp_path, monkeypatch):
+    db = tmp_path / "db.sqlite3"
+    monkeypatch.setenv("DB_URL", f"sqlite+aiosqlite:///{db.as_posix()}")
+    cfg = alembic_config()
+
+    command.upgrade(cfg, "head")
+    with sqlite3.connect(db) as conn:
+        columns = [r[1] for r in conn.execute("PRAGMA table_info(events)")]
+    assert "image" in columns
+
+    command.downgrade(cfg, "c3d5e7f9a1b2")
+    with sqlite3.connect(db) as conn:
+        columns = [r[1] for r in conn.execute("PRAGMA table_info(events)")]
+    assert "image" not in columns
