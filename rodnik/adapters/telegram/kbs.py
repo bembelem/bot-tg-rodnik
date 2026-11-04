@@ -109,7 +109,7 @@ def been_kb() -> InlineKeyboardMarkup:
 
 def companions_kb() -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
-    kb.button(text="🧒 Ребенок едет один", callback_data="reg_alone")
+    kb.button(text="👤 Только один родитель", callback_data="reg_alone")
     kb.button(text="❌ Отмена", callback_data="cancel_fsm")
     kb.adjust(1)
     return kb.as_markup()

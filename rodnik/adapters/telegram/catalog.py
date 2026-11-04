@@ -1,6 +1,5 @@
 """События и заявка (сценарии 5, 6 и 14 из docs/spec.md)."""
 
-import re
 from html import escape
 
 from aiogram import F, Router
@@ -21,7 +20,6 @@ router = Router(name="catalog")
 
 # сколько детей из прошлых заявок показывать кнопками
 MAX_NAME_BUTTONS = 10
-MAX_COMPANIONS = 2
 
 
 class RegForm(StatesGroup):
@@ -188,9 +186,9 @@ async def reg_been(call: CallbackQuery, state: FSMContext, session: AsyncSession
     if (await state.get_data()).get("with_parents"):
         await state.set_state(RegForm.companions)
         await call.message.edit_text(
-            "👨‍👩‍👧 <b>ФИО родителей, которые поедут вместе с ребенком.</b>\n\n"
-            "Напишите одного или двоих через запятую или с новой строки, "
-            "либо нажмите «Ребенок едет один».",
+            "👨‍👩‍👧 На этой смене родитель едет вместе с ребенком.\n\n"
+            "<b>Поедет ли второй родитель?</b> Напишите его ФИО "
+            "или нажмите «Только один родитель».",
             reply_markup=kbs.companions_kb(),
         )
         return
@@ -213,18 +211,14 @@ async def reg_alone(
 async def reg_companions(
     message: Message, state: FSMContext, session: AsyncSession, account: Account
 ):
-    names = [" ".join(part.split()) for part in re.split(r"[,\n]", message.text)]
-    names = [n for n in names if n]
-    if len(names) > MAX_COMPANIONS:
-        await message.answer("Укажите не больше двух родителей.", reply_markup=kbs.companions_kb())
-        return
-    if not names or any(len(n) < 2 for n in names):
+    name = " ".join(message.text.split())
+    if len(name) < 2:
         await message.answer(
-            "Напишите ФИО родителей через запятую или нажмите «Ребенок едет один».",
+            "Напишите ФИО второго родителя или нажмите «Только один родитель».",
             reply_markup=kbs.companions_kb(),
         )
         return
-    await state.update_data(companions=[n[:256] for n in names])
+    await state.update_data(companions=[name[:256]])
     await ask_contact(message, state, session, account)
 
 
@@ -327,13 +321,20 @@ async def reg_contact_phone(
 # Согласие и отправка
 
 
+def going_with_child(data: dict) -> list[str]:
+    """На семейной смене едет родитель из контакта и второй, если указан."""
+    if not data.get("with_parents"):
+        return []
+    return [data["contact_name"], *(data.get("companions") or [])]
+
+
 async def ask_consent(target: Message | CallbackQuery, state: FSMContext) -> None:
     data = await state.get_data()
     await state.set_state(RegForm.consent)
     contact = f"{escape(data['contact_name'])}, {data['contact_phone']}"
     if data["shift"]:
         been = "впервые" if data["first_time"] else "уже был(а)"
-        companions = data.get("companions") or []
+        companions = going_with_child(data)
         going = f"Едут с ребенком: {escape(', '.join(companions))}\n" if companions else ""
         text = (
             "📋 <b>Проверьте заявку</b>\n\n"
@@ -381,7 +382,7 @@ async def reg_submit(
             participant_name=participant,
             age_at_start=data.get("age_at_start"),
             first_time=data.get("first_time"),
-            companions=data.get("companions") or [],
+            companions=going_with_child(data),
             admins=settings.admins,
         )
     except RegistrationError as e:

@@ -396,57 +396,53 @@ async def family_id(session_maker):
         return event.id
 
 
-async def test_family_shift_two_companions(parent, family_id, session_maker):
+async def test_family_shift_with_second_parent(parent, family_id, session_maker):
     await parent.send("/start")
     asked = await fill_shift(parent, family_id, "guardian", "Петя Иванов")
-    assert "поедут вместе с ребенком" in texts_of(asked)
+    assert "второй родитель" in texts_of(asked)
     assert "reg_alone" in buttons_of(asked)
 
-    contact = await parent.send("Анна <Иванова>, Олег Иванов")
+    contact = await parent.send("Олег <Иванов>")
     assert "ФИО родителя" in texts_of(contact)
     await parent.send("Анна Иванова")
     summary = texts_of(await parent.send("8 900 123 45 67"))
-    assert "Едут с ребенком: Анна &lt;Иванова&gt;, Олег Иванов" in summary
+    assert "Едут с ребенком: Анна Иванова, Олег &lt;Иванов&gt;" in summary
     await parent.click("reg_consent")
 
     async with session_maker() as s:
         reg = await s.scalar(select(Registration))
-        assert (reg.companion1, reg.companion2) == ("Анна <Иванова>", "Олег Иванов")
+        assert (reg.companion1, reg.companion2) == ("Анна Иванова", "Олег <Иванов>")
         assert reg.seats == 3
 
     detail = texts_of(await parent.click(f"reg_detail_{reg.id}"))
-    assert "Едут с ребенком: Анна &lt;Иванова&gt;, Олег Иванов" in detail
+    assert "Едут с ребенком: Анна Иванова, Олег &lt;Иванов&gt;" in detail
 
 
-async def test_family_shift_child_alone(parent, family_id, session_maker):
+async def test_family_shift_one_parent(parent, family_id, session_maker):
     await fill_shift(parent, family_id, "guardian", "Петя Иванов")
     await parent.click("reg_alone")
     await parent.send("Анна Иванова")
     summary = texts_of(await parent.send("8 900 123 45 67"))
-    assert "Едут с ребенком" not in summary
+    assert "Едут с ребенком: Анна Иванова" in summary
     await parent.click("reg_consent")
 
     async with session_maker() as s:
         reg = await s.scalar(select(Registration))
-        assert (reg.companion1, reg.companion2) == (None, None)
-        assert reg.seats == 1
+        assert (reg.companion1, reg.companion2) == ("Анна Иванова", None)
+        assert reg.seats == 2
 
 
-async def test_family_shift_rejects_bad_companions(parent, family_id):
+async def test_family_shift_rejects_short_name(parent, family_id):
     await fill_shift(parent, family_id, "guardian", "Петя Иванов")
 
-    too_many = texts_of(await parent.send("Анна Иванова\nОлег Иванов\nБабушка Нина"))
-    assert "не больше двух" in too_many
-    assert "Анна Иванова" not in too_many
-    assert "ФИО родителей" in texts_of(await parent.send("Анна, О"))
-
-    assert "ФИО родителя" in texts_of(await parent.send("Анна Иванова"))
+    assert "второго родителя" in texts_of(await parent.send("О"))
+    assert "ФИО родителя" in texts_of(await parent.send("Олег Иванов"))
 
 
 async def test_plain_shift_has_no_companions_step(parent, event_id):
     asked = await fill_shift(parent, event_id, "guardian", "Петя Иванов")
 
-    assert "поедут вместе" not in texts_of(asked)
+    assert "второй родитель" not in texts_of(asked)
     assert "reg_alone" not in buttons_of(asked)
 
 
