@@ -12,8 +12,8 @@ const tg = window.Telegram?.WebApp;
 if (tg && tg.initData) {
   tgInitData = tg.initData;
   tg.expand();
-  tg.setHeaderColor?.("#e6f3fb");
-  tg.setBackgroundColor?.("#e6f3fb");
+  tg.setHeaderColor?.("#e4f1ee");
+  tg.setBackgroundColor?.("#e4f1ee");
 }
 
 $("hero").insertAdjacentHTML("afterbegin", heroArt());
