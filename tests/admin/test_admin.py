@@ -245,8 +245,6 @@ async def test_pages_render(admin, db):
         "/admin/event/create",
         "/admin/account/list",
         "/admin/account/details/1",
-        "/admin/child/list",
-        "/admin/child/details/1",
         "/admin/delivery/list?undelivered=yes",
     ):
         response = await admin.get(url)
@@ -340,3 +338,10 @@ async def test_event_with_parents_flag(admin, session_maker):
 
     async with session_maker() as s:
         assert (await events.get(s, 1)).with_parents is True
+
+
+async def test_no_children_section(admin):
+    page = await admin.get("/admin/")
+
+    assert "/admin/child/list" not in page.text
+    assert (await admin.get("/admin/child/list")).status_code == 404

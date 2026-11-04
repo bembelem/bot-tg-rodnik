@@ -641,61 +641,6 @@ class IdentityAdmin(ModelView, model=Identity):
         return False
 
 
-class ChildAdmin(ModelView, model=Child):
-    name = "Ребенок"
-    name_plural = "Дети"
-    icon = "fa-solid fa-baby"
-    can_export = False
-    can_create = False
-    can_delete = False
-
-    column_list = [Child.id, Child.first_name, Child.last_name, Child.birth_date, "account"]
-    column_details_list = [
-        Child.id,
-        Child.first_name,
-        Child.last_name,
-        Child.birth_date,
-        Child.notes,
-        "account",
-        "registrations",
-    ]
-    column_labels = {
-        "id": "№",
-        "first_name": "Имя",
-        "last_name": "Фамилия",
-        "birth_date": "Дата рождения",
-        "notes": "Особые пометки",
-        "account": "Заявитель",
-        "registrations": "Заявки",
-    }
-    column_formatters = {
-        "account": lambda m, _: m.account.full_name,
-        "birth_date": lambda m, _: f"{m.birth_date:%d.%m.%Y}" if m.birth_date else "",
-    }
-    column_formatters_detail = {
-        **column_formatters,
-        "registrations": lambda m, _: [
-            f"{r.event.title}: {STATUS_LABELS.get(r.status, r.status)}" for r in m.registrations
-        ],
-    }
-    column_searchable_list = [Child.first_name, Child.last_name]
-    column_sortable_list = [Child.id, Child.last_name, Child.birth_date]
-    form_columns = [Child.first_name, Child.last_name, Child.birth_date, Child.notes]
-
-    def list_query(self, request: Request) -> Select:
-        return select(Child).options(selectinload(Child.account))
-
-    def details_query(self, request: Request) -> Select:
-        return (
-            select(Child)
-            .options(
-                selectinload(Child.account),
-                selectinload(Child.registrations).selectinload(Registration.event),
-            )
-            .where(Child.id == int(request.path_params["pk"]))
-        )
-
-
 class DeliveryAdmin(ModelView, model=Delivery):
     name = "Уведомление"
     name_plural = "Очередь уведомлений"
