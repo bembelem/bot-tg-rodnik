@@ -14,6 +14,7 @@ class Settings(BaseSettings):
 
     # Telegram (имена как в старом .env, чтобы не ломать деплой)
     BOT_TOKEN: str = ""
+    TELEGRAM_PROXY: str = ""
     ADMIN_IDS: list[int] = []
 
     # MAX, бот запускается только если задан токен
