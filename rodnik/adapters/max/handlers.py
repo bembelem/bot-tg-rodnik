@@ -138,8 +138,6 @@ class Handlers:
             [button("📋 Мои записи", "regs"), button("👤 Профиль", "profile")],
             [button("🌲 О лагере", "about")],
         ]
-        if ctx.webapp_url:
-            rows.append([link("📝 Форма записи", ctx.webapp_url)])
         if await ctx.is_admin():
             rows.append([button("⚙️ Панель управления", "adm")])
         return Screen(head, rows)
@@ -224,7 +222,7 @@ class Handlers:
             [button(f"{_kind(e)}: {e.title}{_parents_mark(e)}"[:120], f"ev:{e.id}")]
             for e in items[:LIST_LIMIT]
         ]
-        return Screen("📅 Ближайшие события", [*rows, home_button()])
+        return Screen("📅 <b>Ближайшие события</b>\n\nВыберите событие:", [*rows, home_button()])
 
     async def cb_ev(self, ctx: Ctx, event_id: str) -> Screen:
         event = await events.get(ctx.session, int(event_id))
@@ -232,15 +230,20 @@ class Handlers:
             return Screen(texts.REGISTER_ERRORS[RegisterError.EVENT_NOT_FOUND], [back("events")])
         count = await events.participants_count(ctx.session, event.id)
         places = f"{count} из {event.max_participants}" if event.max_participants else str(count)
+        icon = "🏕" if event.is_shift else "🎯"
         text = (
-            f"{_kind(event)}: {event.title}\n\n"
+            f"{icon} {_kind(event)}: {event.title}\n\n"
             + (f"{event.description}\n\n" if event.description else "")
             + f"📅 {event.date_range}\n"
             f"👶 Возраст: {event.age_range}\n"
             f"💰 {_price(event.price)}\n"
             f"👥 Записались: {places}" + (f"\n{texts.WITH_PARENTS}" if event.with_parents else "")
         )
-        return Screen(text, [[button("✅ Записаться", f"reg:{event.id}")], back("events")])
+        rows = [[button("✍️ Продолжить в боте", f"reg:{event.id}")]]
+        if ctx.webapp_url:
+            rows.append([link("🌐 Открыть форму записи", ctx.webapp_url)])
+        rows.extend([back("events", "◀️ К событиям"), home_button()])
+        return Screen(text, rows)
 
     # ---------- заявка (сценарии 6 и 14) ----------
 

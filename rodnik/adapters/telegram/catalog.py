@@ -61,7 +61,13 @@ async def page_events_list(call: CallbackQuery, state: FSMContext, session: Asyn
 
 
 @router.callback_query(F.data.regexp(r"^event_(\d+)$").as_("m"))
-async def page_event_detail(call: CallbackQuery, m, state: FSMContext, session: AsyncSession):
+async def page_event_detail(
+    call: CallbackQuery,
+    m,
+    state: FSMContext,
+    session: AsyncSession,
+    settings: Settings,
+):
     await state.clear()
     event = await events.get(session, int(m[1]))
     if event is None or not event.is_active:
@@ -69,7 +75,8 @@ async def page_event_detail(call: CallbackQuery, m, state: FSMContext, session: 
         return
     await call.answer()
     await call.message.edit_text(
-        await event_card(session, event), reply_markup=kbs.event_detail_kb(event.id)
+        await event_card(session, event),
+        reply_markup=kbs.event_detail_kb(event.id, settings.WEBAPP_URL),
     )
 
 
