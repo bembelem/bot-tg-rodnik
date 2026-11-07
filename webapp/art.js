@@ -10,7 +10,7 @@ function art(src, i) {
 }
 
 function heroArt() {
-  return `<img src="img/generated/hero-painted.png" alt="" data-fallback="hero">`;
+  return `<picture class="hero-picture"><source media="(max-width: 600px)" srcset="img/generated/hero-mobile.png"><img src="img/generated/hero-painted.png" alt="" data-fallback="hero"></picture>`;
 }
 
 document.addEventListener("error", e => {
