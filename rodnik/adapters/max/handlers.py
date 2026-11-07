@@ -133,11 +133,14 @@ class Handlers:
         return await self.home(ctx, texts.WELCOME_NEW if ctx.created else texts.WELCOME_BACK)
 
     async def home(self, ctx: Ctx, head: str = texts.MENU) -> Screen:
-        rows: Rows = [
+        rows: Rows = []
+        if ctx.webapp_url:
+            rows.append([link("📝 Записаться на смену", ctx.webapp_url)])
+        rows.extend([
             [button("📅 Ближайшие события", "events")],
-            [button("📋 Мои записи", "regs"), button("👤 Профиль", "profile")],
+            [button("📋 Мои записи", "regs"), button("👤 Мой профиль", "profile")],
             [button("🌲 О лагере", "about")],
-        ]
+        ])
         if await ctx.is_admin():
             rows.append([button("⚙️ Панель управления", "adm")])
         return Screen(head, rows)

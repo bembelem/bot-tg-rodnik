@@ -14,13 +14,15 @@ from rodnik.core.texts import EVENT_KINDS, STATUS_ICONS
 
 def main_kb(is_admin: bool, webapp_url: str = "") -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
+    if webapp_url:
+        kb.button(text="📝 Записаться на смену", web_app=WebAppInfo(url=webapp_url))
     kb.button(text="📅 Ближайшие события", callback_data="events_list")
     kb.button(text="📋 Мои записи", callback_data="my_registrations")
     kb.button(text="👤 Мой профиль", callback_data="my_profile")
     kb.button(text="ℹ️ О лагере", callback_data="about")
     if is_admin:
         kb.button(text="⚙️ Панель управления", callback_data="admin_panel")
-    kb.adjust(1, 2, 1, 1)
+    kb.adjust(1, 1, 2, 1, 1)
     return kb.as_markup()
 
 
