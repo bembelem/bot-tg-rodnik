@@ -1,6 +1,6 @@
 // Картинку события выдает сервер. Если ее нет или файл не загрузился, рисуем пейзаж кодом
 function art(src, i) {
-  if (!src) return landscape(i);
+  if (!src) return `<img src="img/generated/${i % 2 ? "event-painted" : "shift-painted"}.png" alt="" loading="lazy">`;
   const img = document.createElement("img");
   img.src = src;
   img.alt = "";
@@ -10,7 +10,7 @@ function art(src, i) {
 }
 
 function heroArt() {
-  return `<img src="img/hero.webp" alt="" data-fallback="hero">`;
+  return `<img src="img/generated/hero-painted.png" alt="" data-fallback="hero">`;
 }
 
 document.addEventListener("error", e => {
