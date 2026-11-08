@@ -10,6 +10,7 @@ from starlette.applications import Starlette
 from rodnik.admin.auth import PasswordAuth
 from rodnik.admin.views import (
     AccountAdmin,
+    BotContentAdmin,
     DeliveryAdmin,
     EventAdmin,
     IdentityAdmin,
@@ -19,7 +20,7 @@ from rodnik.config import Settings
 
 TEMPLATES = Path(__file__).parent / "templates"
 
-VIEWS = (RegistrationAdmin, EventAdmin, AccountAdmin, DeliveryAdmin, IdentityAdmin)
+VIEWS = (RegistrationAdmin, EventAdmin, BotContentAdmin, AccountAdmin, DeliveryAdmin, IdentityAdmin)
 
 
 def mount(

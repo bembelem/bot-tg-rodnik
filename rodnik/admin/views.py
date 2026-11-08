@@ -29,6 +29,7 @@ from rodnik.config import Settings
 from rodnik.core.models import (
     ACTIVE_STATUSES,
     Account,
+    BotContent,
     Child,
     Delivery,
     Event,
@@ -637,6 +638,51 @@ class IdentityAdmin(ModelView, model=Identity):
 
     def is_visible(self, request: Request) -> bool:
         return False
+
+
+class BotContentAdmin(ModelView, model=BotContent):
+    """Тексты, которые показываются пользователям в Telegram и MAX."""
+
+    name = "Текст"
+    name_plural = "Контент ботов"
+    icon = "fa-solid fa-pen-to-square"
+    can_export = False
+    can_create = False
+    can_delete = False
+
+    column_list = [BotContent.label, BotContent.key, BotContent.updated_at]
+    column_details_list = [
+        BotContent.label,
+        BotContent.key,
+        BotContent.value,
+        BotContent.updated_at,
+    ]
+    column_labels = {
+        "label": "Раздел",
+        "key": "Ключ",
+        "value": "Текст ответа",
+        "updated_at": "Изменено",
+    }
+    column_formatters = {"updated_at": lambda m, _: _datetime(m.updated_at)}
+    column_formatters_detail = column_formatters
+    column_sortable_list = [BotContent.id, BotContent.label, BotContent.updated_at]
+    column_default_sort = [("id", False)]
+    form_columns = [BotContent.label, BotContent.value]
+    form_args = {
+        "label": {"label": "Название раздела", "description": "Например: Стоимость."},
+        "value": {
+            "label": "Текст ответа",
+            "description": "Изменения сразу используются обоими ботами после сохранения.",
+        },
+    }
+
+    async def on_model_change(self, data: dict, model, is_created: bool, request: Request) -> None:
+        if not (data.get("label") or "").strip():
+            raise ValueError("Укажите название раздела.")
+        if not (data.get("value") or "").strip():
+            raise ValueError("Текст ответа не может быть пустым.")
+        data["label"] = data["label"].strip()
+        data["value"] = data["value"].strip()
 
 
 class DeliveryAdmin(ModelView, model=Delivery):

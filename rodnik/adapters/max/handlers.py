@@ -11,7 +11,7 @@ from rodnik.adapters.max.keyboards import Rows, Screen, back, button, home_butto
 from rodnik.adapters.max.updates import Incoming, Kind
 from rodnik.core import texts as core_texts
 from rodnik.core.models import Account, Channel, Event, EventKind, RegistrationStatus, Submitter
-from rodnik.core.services import accounts, events, linking, notifications, registrations
+from rodnik.core.services import accounts, content, events, linking, notifications, registrations
 from rodnik.core.services.accounts import Recipient
 from rodnik.core.services.linking import LinkResult
 from rodnik.core.services.registrations import (
@@ -178,7 +178,7 @@ class Handlers:
 
     async def cb_about(self, ctx: Ctx) -> Screen:
         return Screen(
-            texts.ABOUT,
+            await content.get(ctx.session, "about"),
             [
                 [button("📅 Когда смены?", "faq:dates")],
                 [button("💰 Сколько стоит?", "faq:price")],
@@ -189,12 +189,13 @@ class Handlers:
         )
 
     async def cb_faq(self, ctx: Ctx, topic: str = "") -> Screen:
-        text = {
-            "dates": texts.FAQ_DATES,
-            "price": texts.FAQ_PRICE,
-            "included": texts.FAQ_INCLUDED,
-            "contacts": texts.FAQ_CONTACTS,
-        }.get(topic)
+        keys = {
+            "dates": "shifts",
+            "price": "prices",
+            "included": "included",
+            "contacts": "contacts",
+        }
+        text = await content.get(ctx.session, keys[topic]) if topic in keys else None
         if text is None:
             return await self.cb_about(ctx)
         return Screen(text, [[button("📅 Записаться", "events")], back("about"), home_button()])
