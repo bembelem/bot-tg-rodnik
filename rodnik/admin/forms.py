@@ -90,7 +90,6 @@ async def registration_create_form(session_maker: async_sessionmaker) -> type[Fo
             description="Если ребенка нет в профиле. Заполните что-то одно.",
         )
         age_at_start = IntegerField("Возраст на начало смены", optional)
-        city = StringField("Город", optional)
         first_time = SelectField(
             "Впервые в лагере", choices=FIRST_TIME_CHOICES, coerce=tri_state, default=""
         )

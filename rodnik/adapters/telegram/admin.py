@@ -339,7 +339,7 @@ def _reg_card(reg, head: str = "") -> str:
         f"{head}📝 <b>Запись #{reg.id}</b>\n\n"
         f"Событие: {escape(reg.event.title)}\n"
         f"Участник: {escape(reg.display_name)}\n"
-        f"Возраст: {reg.age_at_start or '—'}, город: {escape(reg.city or '—')}, {been}\n"
+        f"Возраст: {reg.age_at_start or '—'}, {been}\n"
         f"Ответственный взрослый: {escape(reg.guardian_name)}, {reg.guardian_phone}\n"
         f"Подал: {texts.SUBMITTER_LABELS.get(reg.submitted_by, reg.submitted_by)}, "
         f"заявитель {escape(reg.account.full_name)} {contact}\n"
