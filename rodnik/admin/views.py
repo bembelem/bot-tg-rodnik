@@ -95,7 +95,6 @@ class RegistrationAdmin(ModelView, model=Registration):
         "event",
         "display_name",
         Registration.age_at_start,
-        Registration.city,
         Registration.first_time,
         Registration.guardian_name,
         Registration.guardian_phone,
@@ -113,7 +112,6 @@ class RegistrationAdmin(ModelView, model=Registration):
         "display_name",
         Registration.participant_name,
         Registration.age_at_start,
-        Registration.city,
         Registration.first_time,
         Registration.guardian_name,
         Registration.guardian_phone,
@@ -136,7 +134,6 @@ class RegistrationAdmin(ModelView, model=Registration):
         "display_name": "Участник",
         "participant_name": "Участник (вписан вручную)",
         "age_at_start": "Возраст",
-        "city": "Город",
         "first_time": "Впервые",
         "guardian_name": "Ответственный взрослый",
         "guardian_phone": "Телефон",
@@ -190,7 +187,6 @@ class RegistrationAdmin(ModelView, model=Registration):
     form_columns = [
         Registration.participant_name,
         Registration.age_at_start,
-        Registration.city,
         Registration.first_time,
         Registration.guardian_name,
         Registration.guardian_phone,
@@ -276,7 +272,6 @@ class RegistrationAdmin(ModelView, model=Registration):
                     child_id=child_id,
                     participant_name=participant_name,
                     age_at_start=data.get("age_at_start"),
-                    city=data.get("city") or None,
                     first_time=data.get("first_time"),
                     comment=data.get("comment") or None,
                     admins=self.admins,
@@ -289,7 +284,6 @@ class RegistrationAdmin(ModelView, model=Registration):
     async def on_model_change(self, data: dict, model, is_created: bool, request: Request) -> None:
         for field in (
             "participant_name",
-            "city",
             "comment",
             "admin_comment",
             "companion1",

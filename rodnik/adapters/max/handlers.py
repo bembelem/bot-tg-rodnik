@@ -742,7 +742,6 @@ class Handlers:
             (f"{head}\n\n" if head else "") + f"📝 {reg.event.title}\n\n"
             f"Участник: {reg.display_name}\n"
             f"Возраст на начало смены: {reg.age_at_start or '—'}\n"
-            f"Город: {reg.city or '—'}\n"
             f"В лагере: {first}\n"
             + _companions_line(reg.companions)
             + f"Ответственный взрослый: {reg.guardian_name}, {reg.guardian_phone}\n"
