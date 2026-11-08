@@ -47,6 +47,15 @@
                   </a>
                 </div>
                 {% endif %}
+                {% if model_view.name_plural == "Очередь уведомлений" %}
+                <div class="ms-3 d-inline-block">
+                  <a href="{{ model_view._url_for_action(request, 'clear-queue') }}"
+                    class="btn btn-outline-danger"
+                    onclick="return confirm('Удалить все неотправленные уведомления?');">
+                    Очистить неотправленные
+                  </a>
+                </div>
+                {% endif %}
               </div>
             </div>
             <div class="card-body border-bottom py-3">
