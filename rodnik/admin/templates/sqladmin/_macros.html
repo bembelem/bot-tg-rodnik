@@ -36,17 +36,6 @@
     <span class="nav-link-icon d-md-none d-lg-inline-block">
       {% if menu.icon %}<i class="{{ menu.icon }}"></i>{% endif %}
     </span>
-    {% if menu.display_name == "Участники" %}
-    <span class="admin-help" title="Все заявки участников на смены и мероприятия.">?</span>
-    {% elif menu.display_name == "Смены и мероприятия" %}
-    <span class="admin-help" title="Создание событий, даты, цены, лимиты мест и запись.">?</span>
-    {% elif menu.display_name == "О лагере" %}
-    <span class="admin-help" title="Тексты ответов ботов о лагере, стоимости, датах и контактах.">?</span>
-    {% elif menu.display_name == "Заявители" %}
-    <span class="admin-help" title="Профили пользователей и их дети.">?</span>
-    {% elif menu.display_name == "Очередь уведомлений" %}
-    <span class="admin-help" title="Служебная очередь отправки уведомлений в мессенджеры.">?</span>
-    {% endif %}
     <span class="nav-link-title">{{ menu.display_name }}</span>
   </a>
 </li>
