@@ -8,7 +8,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rodnik.adapters.telegram import kbs
+from rodnik.adapters.telegram import kbs, stickers
 from rodnik.adapters.telegram.screens import main_menu
 from rodnik.config import Settings
 from rodnik.core import texts
@@ -41,6 +41,8 @@ async def cmd_start(
         )
     else:
         text = f"👋 <b>С возвращением, {name}!</b>\n\nВыберите действие 👇"
+    if account_created:
+        await message.answer_sticker(sticker=stickers.WELCOME)
     await message.answer(text, reply_markup=await main_menu(session, account, settings))
 
 

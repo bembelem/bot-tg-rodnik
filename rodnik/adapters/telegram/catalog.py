@@ -8,7 +8,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message, ReplyKeyboardRemove
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rodnik.adapters.telegram import kbs
+from rodnik.adapters.telegram import kbs, stickers
 from rodnik.adapters.telegram.screens import WITH_PARENTS, event_card, show
 from rodnik.config import Settings
 from rodnik.core import texts
@@ -399,12 +399,14 @@ async def reg_submit(
         )
     except RegistrationError as e:
         await call.answer()
+        await call.message.answer_sticker(sticker=stickers.ERROR)
         await call.message.edit_text(
             f"❌ {escape(texts.REGISTER_ERRORS[e.reason])}",
             reply_markup=kbs.back_kb(f"event_{event_id}"),
         )
         return
     await call.answer("✅ Заявка принята")
+    await call.message.answer_sticker(sticker=stickers.SUCCESS)
     if shift:
         after = escape(texts.next_steps(data["first_time"]))
     else:

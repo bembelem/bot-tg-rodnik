@@ -1,0 +1,5 @@
+"""Стикеры набора Родника для редких событий в диалоге."""
+
+WELCOME = "CAACAgIAAxkBAAICXWrvzuAAAYGdmRU9f1rmj5Cawiw_YwACj60AAu2_eEtZ7UAdI15dhD0E"
+SUCCESS = "CAACAgIAAxkBAAICX2rvzuM-8je8ZtenIf7bVuAyIKuIAAJVqgACbECBS9nVYbT85Ng3PQQ"
+ERROR = "CAACAgIAAxkBAAICYWrvzuUUeCiUY-dM0QABCMd2uZoHTgACR6sAAoeXgEsU2iJSxIGQ9j0E"
