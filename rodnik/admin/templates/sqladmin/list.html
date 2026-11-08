@@ -7,7 +7,14 @@
         <div class="flex-grow-1 me-2">
           <div class="card">
             <div class="card-header">
-              <h3 class="card-title">{{ model_view.name_plural }}</h3>
+              {% set panel_help = {
+              "Участники": "Все заявки участников на смены и мероприятия.",
+              "Смены и мероприятия": "Создание событий, даты, цены, лимиты мест и запись.",
+              "О лагере": "Тексты ответов ботов о лагере, стоимости, датах и контактах.",
+              "Заявители": "Профили пользователей и их дети.",
+              "Очередь уведомлений": "Служебная очередь отправки уведомлений в мессенджеры."
+              }.get(model_view.name_plural) %}
+              <h3 class="card-title">{{ model_view.name_plural }}{% if panel_help %} <span class="admin-page-help" title="{{ panel_help }}">?</span>{% endif %}</h3>
               <div class="ms-auto">
                 {% if model_view.can_export %}
                 {% if model_view.export_types | length > 1 %}
