@@ -56,9 +56,11 @@ def _created_without_alembic(db: Path) -> bool:
     return "parents" in tables and "alembic_version" not in tables
 
 
-def create_api(session_maker: async_sessionmaker[AsyncSession], settings: Settings) -> FastAPI:
+def create_api(
+    session_maker: async_sessionmaker[AsyncSession], settings: Settings, telegram_bot=None
+) -> FastAPI:
     """WebApp с формой записи и веб-админка /admin на одном сервере."""
-    app = create_app(session_maker, settings)
+    app = create_app(session_maker, settings, telegram_bot)
     admin.mount(app, session_maker, settings)
 
     @app.get("/health", include_in_schema=False)
@@ -86,7 +88,7 @@ async def main(settings: Settings) -> None:
     bot = create_bot(settings)
     dp = create_dispatcher(settings, session_maker)
     messengers: dict[str, delivery.Messenger] = {Channel.TELEGRAM: TelegramMessenger(bot)}
-    tasks = [run_telegram(bot, dp), run_api(create_api(session_maker, settings))]
+    tasks = [run_telegram(bot, dp), run_api(create_api(session_maker, settings, bot))]
 
     max_client = None
     if settings.MAX_BOT_TOKEN:

@@ -15,6 +15,7 @@ import urllib.parse
 from collections.abc import AsyncIterator
 from typing import Annotated
 
+from aiogram import Bot
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
@@ -24,6 +25,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from rodnik import media
+from rodnik.adapters.telegram import stickers
 from rodnik.api.rate_limit import RegistrationLimiter
 from rodnik.config import ROOT, Settings
 from rodnik.core.models import Account, Channel, Event, EventKind, Submitter
@@ -192,7 +194,9 @@ async def _applicant(session: AsyncSession, payload: RegisterIn, bot_token: str)
 
 
 def create_app(
-    session_maker: async_sessionmaker[AsyncSession], settings: Settings | None = None
+    session_maker: async_sessionmaker[AsyncSession],
+    settings: Settings | None = None,
+    telegram_bot: Bot | None = None,
 ) -> FastAPI:
     settings = settings or Settings()
     app = FastAPI(title="Родник WebApp API")
@@ -318,6 +322,13 @@ def create_app(
             confirmation_text(payload.participantName.strip(), titles, is_shift),
         )
         await session.commit()
+        if user is not None and telegram_bot is not None:
+            try:
+                await telegram_bot.send_sticker(
+                    chat_id=int(user["id"]), sticker=stickers.SUCCESS
+                )
+            except Exception as exc:
+                logger.warning(f"Не удалось отправить WebApp-стикер Telegram: {exc!r}")
         limiter.success(reservation)
         return RegisterOut(success=True, created=len(titles), results=results)
 
