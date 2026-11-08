@@ -9,6 +9,8 @@ services:
       DB_URL: sqlite+aiosqlite:////data/db.sqlite3
     volumes:
       - ./data:/data
+      # сервисный аккаунт Google хранится только на сервере и монтируется read-only
+      - ./google-service-account.json:/run/secrets/google-service-account.json:ro
     # с российских серверов основной адрес Bot API часто недоступен, этот отвечает
     extra_hosts:
       - "api.telegram.org:${TELEGRAM_API_IP:-149.154.167.220}"
