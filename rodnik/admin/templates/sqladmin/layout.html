@@ -36,14 +36,7 @@
         {% block content_header %}
         <div class="row align-items-center">
           <div class="col">
-            {% set page_help = {
-            "Участники": "Все заявки участников на смены и мероприятия.",
-            "Смены и мероприятия": "Создание событий, даты, цены, лимиты мест и запись.",
-            "О лагере": "Тексты ответов ботов о лагере, стоимости, датах и контактах.",
-            "Заявители": "Профили пользователей и их дети.",
-            "Очередь уведомлений": "Служебная очередь отправки уведомлений в мессенджеры."
-            }.get(title) %}
-            <h2 class="page-title">{{ title }}{% if page_help %} <span class="admin-page-help" title="{{ page_help }}">?</span>{% endif %}</h2>
+            <h2 class="page-title">{{ title }}</h2>
             <div class="page-pretitle">{{ subtitle }}</div>
           </div>
         </div>
