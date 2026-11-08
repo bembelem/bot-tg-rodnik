@@ -28,6 +28,7 @@ class Incoming:
     callback_id: str | None = None
     # id сообщения с кнопками, его можно отредактировать
     message_id: str | None = None
+    sticker_code: str | None = None
 
 
 def _user(raw: dict | None) -> User | None:
@@ -55,8 +56,19 @@ def parse(update: dict) -> Incoming | None:
             return None
         user = _user(message.get("sender"))
         body = message.get("body") or {}
+        sticker_code = None
+        for attachment in body.get("attachments") or []:
+            if attachment.get("type") != "sticker":
+                continue
+            payload = attachment.get("payload") or {}
+            sticker_code = payload.get("code") or payload.get("url")
+            break
         return user and Incoming(
-            Kind.TEXT, user, text=(body.get("text") or "").strip(), message_id=body.get("mid")
+            Kind.TEXT,
+            user,
+            text=(body.get("text") or "").strip(),
+            message_id=body.get("mid"),
+            sticker_code=sticker_code,
         )
 
     if kind == "message_callback":

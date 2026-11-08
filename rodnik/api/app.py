@@ -15,7 +15,8 @@ import urllib.parse
 from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Request
+from aiogram import Bot
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -24,6 +25,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from rodnik import media
+from rodnik.adapters.telegram import stickers
+from rodnik.api.rate_limit import RegistrationLimiter
 from rodnik.config import ROOT, Settings
 from rodnik.core.models import Account, Channel, Event, EventKind, Submitter
 from rodnik.core.services import accounts, events, notifications, registrations
@@ -191,12 +194,15 @@ async def _applicant(session: AsyncSession, payload: RegisterIn, bot_token: str)
 
 
 def create_app(
-    session_maker: async_sessionmaker[AsyncSession], settings: Settings | None = None
+    session_maker: async_sessionmaker[AsyncSession],
+    settings: Settings | None = None,
+    telegram_bot: Bot | None = None,
 ) -> FastAPI:
     settings = settings or Settings()
     app = FastAPI(title="Родник WebApp API")
     app.state.session_maker = session_maker
     app.state.settings = settings
+    limiter = RegistrationLimiter()
 
     # страница может открываться с другого адреса, чем API
     app.add_middleware(
@@ -240,6 +246,26 @@ def create_app(
 
     @app.post("/api/register", response_model=RegisterOut)
     async def register(payload: RegisterIn, session: SessionDep):
+        user = (
+            verify_telegram_init_data(payload.telegramInitData, settings.BOT_TOKEN)
+            if payload.telegramInitData else None
+        )
+        identity = (
+            f"telegram:{user['id']}" if user else
+            f"phone:{normalize_phone(payload.guardianPhone) or payload.guardianPhone.strip()}"
+        )
+        # Hash the contact identifier: limiter keeps no raw phone numbers or names.
+        identity = hashlib.sha256(identity.encode()).hexdigest()
+        participant = hashlib.sha256(
+            " ".join(payload.participantName.casefold().split()).encode()
+        ).hexdigest()
+        reservation, retry = limiter.reserve(identity, payload.shiftIds[0], participant)
+        if retry:
+            raise HTTPException(
+                status_code=429,
+                detail=f"Слишком много неудачных попыток. Попробуйте через {retry} сек.",
+                headers={"Retry-After": str(retry)},
+            )
         account = await _applicant(session, payload, settings.BOT_TOKEN)
 
         results: list[ShiftResult] = []
@@ -296,6 +322,14 @@ def create_app(
             confirmation_text(payload.participantName.strip(), titles, is_shift),
         )
         await session.commit()
+        if user is not None and telegram_bot is not None:
+            try:
+                await telegram_bot.send_sticker(
+                    chat_id=int(user["id"]), sticker=stickers.SUCCESS
+                )
+            except Exception as exc:
+                logger.warning(f"Не удалось отправить WebApp-стикер Telegram: {exc!r}")
+        limiter.success(reservation)
         return RegisterOut(success=True, created=len(titles), results=results)
 
     uploads = media.uploads_dir(settings)

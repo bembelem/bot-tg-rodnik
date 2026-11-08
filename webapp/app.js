@@ -314,6 +314,10 @@ $("btnSubmit").addEventListener("click", async () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
+    if (res.status === 429) {
+      const error = await res.json();
+      throw new Error(error.detail || "Слишком много попыток. Попробуйте позже.");
+    }
     if (!res.ok) throw new Error("Не удалось отправить заявку. Проверьте поля.");
     const data = await res.json();
     const failed = data.results.filter(r => !r.ok).map(r => `${nameOf(r.shiftId)}: ${r.message}`).join("\n");
