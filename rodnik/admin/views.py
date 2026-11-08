@@ -4,7 +4,7 @@ from collections.abc import Collection
 
 from markupsafe import Markup
 from sqladmin import ModelView, action
-from sqlalchemy import Select, String, cast, or_, select
+from sqlalchemy import Select, String, cast, delete, or_, select
 from sqlalchemy.orm import selectinload
 from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
@@ -733,3 +733,14 @@ class DeliveryAdmin(ModelView, model=Delivery):
             Delivery.channel, [("telegram", "Telegram"), ("max", "MAX")], title="Мессенджер"
         ),
     ]
+
+    @action(
+        "clear-queue",
+        "Очистить очередь",
+        "Удалить все неотправленные уведомления? Отправленные записи сохранятся.",
+    )
+    async def clear_queue(self, request: Request) -> Response:
+        async with self.session_maker() as session:
+            await session.execute(delete(Delivery).where(Delivery.sent_at.is_(None)))
+            await session.commit()
+        return _back(request, self)
