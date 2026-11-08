@@ -11,19 +11,20 @@
   <link rel="stylesheet" href="{{ url_for('admin:statics', path='css/flatpickr.min.css') }}">
   <link rel="stylesheet" href="{{ url_for('admin:statics', path='css/main.css') }}">
   <style>
-    .admin-help {
+    .admin-page-help {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       width: 16px;
       height: 16px;
-      margin: 0 5px 0 2px;
+      margin-left: 6px;
       border: 1px solid currentColor;
       border-radius: 50%;
       font-size: 11px;
       font-weight: 700;
       line-height: 1;
       opacity: .75;
+      vertical-align: 3px;
     }
   </style>
   {% if admin.favicon_url %}
