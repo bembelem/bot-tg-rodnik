@@ -643,8 +643,8 @@ class IdentityAdmin(ModelView, model=Identity):
 class BotContentAdmin(ModelView, model=BotContent):
     """Тексты, которые показываются пользователям в Telegram и MAX."""
 
-    name = "Текст"
-    name_plural = "Контент ботов"
+    name = "Раздел"
+    name_plural = "О лагере"
     icon = "fa-solid fa-pen-to-square"
     can_export = False
     can_create = False
@@ -668,12 +668,37 @@ class BotContentAdmin(ModelView, model=BotContent):
     column_sortable_list = [BotContent.id, BotContent.label, BotContent.updated_at]
     column_default_sort = [("id", False)]
     form_columns = [BotContent.label, BotContent.value]
+    _help = {
+        "about": "Основное описание лагеря, которое открывается по кнопке «О лагере».",
+        "shifts": "Ответ о датах и продолжительности смен.",
+        "prices": "Ответ о стоимости, скидках и оплате.",
+        "included": "Ответ о том, что входит в стоимость.",
+        "how_to_join": "Пошаговое объяснение процесса записи.",
+        "contacts": "Контакты директора и лагеря для вопросов.",
+    }
+
+    @classmethod
+    def _label_with_help(cls, model: BotContent, _) -> Markup:
+        help_text = cls._help.get(
+            model.key, "Текст этого раздела показывается пользователям в ботах."
+        )
+        return Markup('<span>{}</span> <span class="text-muted" title="{}">?</span>').format(
+            model.label, help_text
+        )
+
     form_args = {
-        "label": {"label": "Название раздела", "description": "Например: Стоимость."},
+        "label": {
+            "label": "Название раздела  ?",
+            "description": "Короткое название карточки в админке, например: Стоимость.",
+        },
         "value": {
             "label": "Текст ответа",
             "description": "Изменения сразу используются обоими ботами после сохранения.",
         },
+    }
+    column_formatters = {
+        "label": _label_with_help,
+        "updated_at": lambda m, _: _datetime(m.updated_at),
     }
 
     async def on_model_change(self, data: dict, model, is_created: bool, request: Request) -> None:
