@@ -696,7 +696,7 @@ class DeliveryAdmin(ModelView, model=Delivery):
     can_export = False
     can_create = False
     can_edit = False
-    can_delete = False
+    can_delete = True
 
     column_list = [
         Delivery.id,
@@ -735,14 +735,14 @@ class DeliveryAdmin(ModelView, model=Delivery):
     ]
 
     @action(
-        "clear-queue",
-        "Очистить очередь",
-        "Удалить все неотправленные уведомления?",
+        "clear-all",
+        "Очистить всю очередь",
+        "Удалить все уведомления, включая отправленные?",
         add_in_list=False,
         add_in_detail=False,
     )
-    async def clear_queue(self, request: Request) -> Response:
+    async def clear_all(self, request: Request) -> Response:
         async with self.session_maker() as session:
-            await session.execute(delete(Delivery).where(Delivery.sent_at.is_(None)))
+            await session.execute(delete(Delivery))
             await session.commit()
         return _back(request, self)
