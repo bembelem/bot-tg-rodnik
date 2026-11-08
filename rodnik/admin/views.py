@@ -696,7 +696,7 @@ class DeliveryAdmin(ModelView, model=Delivery):
     can_export = False
     can_create = False
     can_edit = False
-    can_delete = True
+    can_delete = False
 
     column_list = [
         Delivery.id,
@@ -735,14 +735,14 @@ class DeliveryAdmin(ModelView, model=Delivery):
     ]
 
     @action(
-        "clear-all",
-        "Очистить всю очередь",
-        "Удалить все уведомления, включая отправленные?",
-        add_in_list=False,
-        add_in_detail=False,
+        "delete-selected",
+        "Удалить выбранные",
+        "Удалить выбранные уведомления?",
     )
-    async def clear_all(self, request: Request) -> Response:
+    async def delete_selected(self, request: Request) -> Response:
+        pks = _pks(request)
         async with self.session_maker() as session:
-            await session.execute(delete(Delivery))
+            if pks:
+                await session.execute(delete(Delivery).where(Delivery.id.in_(pks)))
             await session.commit()
         return _back(request, self)
