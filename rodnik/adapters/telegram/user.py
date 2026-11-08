@@ -42,7 +42,7 @@ async def cmd_start(
     else:
         text = f"👋 <b>С возвращением, {name}!</b>\n\nВыберите действие 👇"
     if account_created:
-        await message.answer_sticker(sticker=stickers.WELCOME)
+        await stickers.send(message, stickers.WELCOME)
     await message.answer(text, reply_markup=await main_menu(session, account, settings))
 
 
