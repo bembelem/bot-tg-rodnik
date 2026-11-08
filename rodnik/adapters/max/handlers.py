@@ -6,7 +6,7 @@ from datetime import date, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rodnik.adapters.max import texts
+from rodnik.adapters.max import stickers, texts
 from rodnik.adapters.max.keyboards import Rows, Screen, back, button, home_button, link
 from rodnik.adapters.max.updates import Incoming, Kind
 from rodnik.core import texts as core_texts
@@ -130,9 +130,15 @@ class Handlers:
 
     async def start(self, ctx: Ctx) -> Screen:
         self.forms.pop(ctx.inc.user.user_id, None)
-        return await self.home(ctx, texts.WELCOME_NEW if ctx.created else texts.WELCOME_BACK)
+        return await self.home(
+            ctx,
+            texts.WELCOME_NEW if ctx.created else texts.WELCOME_BACK,
+            stickers.WELCOME if ctx.created else None,
+        )
 
-    async def home(self, ctx: Ctx, head: str = texts.MENU) -> Screen:
+    async def home(
+        self, ctx: Ctx, head: str = texts.MENU, sticker_code: str | None = None
+    ) -> Screen:
         rows: Rows = []
         if ctx.webapp_url:
             rows.append([link("📝 Записаться на смену", ctx.webapp_url)])
@@ -143,7 +149,7 @@ class Handlers:
         ])
         if await ctx.is_admin():
             rows.append([button("⚙️ Панель управления", "adm")])
-        return Screen(head, rows)
+        return Screen(head, rows, sticker_code)
 
     # ---------- кнопки ----------
 
@@ -475,12 +481,14 @@ class Handlers:
             return Screen(
                 texts.REGISTER_ERRORS[e.reason],
                 [back(f"ev:{d['event_id']}", "К событию"), home_button()],
+                stickers.ERROR,
             )
         if not d["shift"]:
             return Screen(
                 f"✅ Заявка принята!\n\nМероприятие: {d['event_title']}\n"
                 f"Участник: {d['guardian_name']}\n\nАдминистратор свяжется с вами.",
                 [[button("📞 Есть вопросы", "faq:contacts")], home_button()],
+                stickers.SUCCESS,
             )
         return Screen(
             f"✅ Заявка принята!\n\nСмена: {d['event_title']}\nУчастник: {d['participant']}\n\n"
@@ -490,6 +498,7 @@ class Handlers:
                 [button("📞 Есть вопросы", "faq:contacts")],
                 home_button(),
             ],
+            stickers.SUCCESS,
         )
 
     # ---------- мои записи ----------

@@ -66,6 +66,8 @@ class MaxBot:
 
     async def reply(self, inc: Incoming, screen: Screen) -> None:
         """На кнопку меняем экран в том же сообщении, на текст отвечаем новым."""
+        if screen.sticker_code:
+            await self.client.send_message(inc.user.user_id, screen.sticker_body())
         if inc.kind == Kind.CALLBACK and inc.callback_id:
             try:
                 await self.client.answer_callback(inc.callback_id, screen.body())
