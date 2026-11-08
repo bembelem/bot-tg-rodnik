@@ -737,7 +737,9 @@ class DeliveryAdmin(ModelView, model=Delivery):
     @action(
         "clear-queue",
         "Очистить очередь",
-        "Удалить все неотправленные уведомления? Отправленные записи сохранятся.",
+        "Удалить все неотправленные уведомления?",
+        add_in_list=False,
+        add_in_detail=False,
     )
     async def clear_queue(self, request: Request) -> Response:
         async with self.session_maker() as session:
