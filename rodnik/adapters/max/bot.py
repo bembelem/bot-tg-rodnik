@@ -79,6 +79,8 @@ class MaxBot:
         inc = parse(update)
         if inc is None:
             return
+        if inc.sticker_code:
+            logger.info(f"MAX sticker received: {inc.sticker_code}")
         try:
             with TIMINGS.measure(Channel.MAX, inc.kind):
                 await self.process(inc)
