@@ -357,24 +357,6 @@ def _places(event: Event, _) -> str:
 
 PRESETS = media.preset_urls()
 
-CONTENT_HELP = {
-    "about": "Основное описание лагеря, которое открывается по кнопке «О лагере». ",
-    "shifts": "Ответ о датах и продолжительности смен.",
-    "prices": "Ответ о стоимости, скидках и оплате.",
-    "included": "Ответ о том, что входит в стоимость.",
-    "how_to_join": "Пошаговое объяснение процесса записи.",
-    "contacts": "Контакты директора и лагеря для вопросов.",
-}
-
-
-def _content_label(model: BotContent, _) -> Markup:
-    help_text = CONTENT_HELP.get(
-        model.key, "Текст этого раздела показывается пользователям в ботах."
-    )
-    return Markup('<span>{}</span> <span class="text-muted" title="{}">?</span>').format(
-        model.label, help_text
-    )
-
 
 def _preset_gallery() -> Markup:
     """Превью картинок набора с номерами под полем выбора."""
@@ -688,7 +670,7 @@ class BotContentAdmin(ModelView, model=BotContent):
     form_columns = [BotContent.label, BotContent.value]
     form_args = {
         "label": {
-            "label": "Название раздела  ?",
+            "label": "Название раздела",
             "description": "Короткое название карточки в админке, например: Стоимость.",
         },
         "value": {
@@ -696,10 +678,7 @@ class BotContentAdmin(ModelView, model=BotContent):
             "description": "Изменения сразу используются обоими ботами после сохранения.",
         },
     }
-    column_formatters = {
-        "label": _content_label,
-        "updated_at": lambda m, _: _datetime(m.updated_at),
-    }
+    column_formatters = {"updated_at": lambda m, _: _datetime(m.updated_at)}
 
     async def on_model_change(self, data: dict, model, is_created: bool, request: Request) -> None:
         if not (data.get("label") or "").strip():
