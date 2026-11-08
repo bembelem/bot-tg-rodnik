@@ -6,7 +6,7 @@ from datetime import date, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rodnik.adapters.max import texts
+from rodnik.adapters.max import stickers, texts
 from rodnik.adapters.max.keyboards import Rows, Screen, back, button, home_button, link
 from rodnik.adapters.max.updates import Incoming, Kind
 from rodnik.core import texts as core_texts
@@ -130,19 +130,26 @@ class Handlers:
 
     async def start(self, ctx: Ctx) -> Screen:
         self.forms.pop(ctx.inc.user.user_id, None)
-        return await self.home(ctx, texts.WELCOME_NEW if ctx.created else texts.WELCOME_BACK)
+        return await self.home(
+            ctx,
+            texts.WELCOME_NEW if ctx.created else texts.WELCOME_BACK,
+            stickers.WELCOME if ctx.created else None,
+        )
 
-    async def home(self, ctx: Ctx, head: str = texts.MENU) -> Screen:
-        rows: Rows = [
-            [button("📅 Ближайшие события", "events")],
-            [button("📋 Мои записи", "regs"), button("👤 Профиль", "profile")],
-            [button("🌲 О лагере", "about")],
-        ]
+    async def home(
+        self, ctx: Ctx, head: str = texts.MENU, sticker_code: str | None = None
+    ) -> Screen:
+        rows: Rows = []
         if ctx.webapp_url:
-            rows.append([link("📝 Форма записи", ctx.webapp_url)])
+            rows.append([link("📝 Записаться на смену", ctx.webapp_url)])
+        rows.extend([
+            [button("📅 Ближайшие события", "events")],
+            [button("📋 Мои записи", "regs"), button("👤 Мой профиль", "profile")],
+            [button("🌲 О лагере", "about")],
+        ])
         if await ctx.is_admin():
             rows.append([button("⚙️ Панель управления", "adm")])
-        return Screen(head, rows)
+        return Screen(head, rows, sticker_code)
 
     # ---------- кнопки ----------
 
@@ -224,7 +231,7 @@ class Handlers:
             [button(f"{_kind(e)}: {e.title}{_parents_mark(e)}"[:120], f"ev:{e.id}")]
             for e in items[:LIST_LIMIT]
         ]
-        return Screen("📅 Ближайшие события", [*rows, home_button()])
+        return Screen("📅 <b>Ближайшие события</b>\n\nВыберите событие:", [*rows, home_button()])
 
     async def cb_ev(self, ctx: Ctx, event_id: str) -> Screen:
         event = await events.get(ctx.session, int(event_id))
@@ -232,15 +239,20 @@ class Handlers:
             return Screen(texts.REGISTER_ERRORS[RegisterError.EVENT_NOT_FOUND], [back("events")])
         count = await events.participants_count(ctx.session, event.id)
         places = f"{count} из {event.max_participants}" if event.max_participants else str(count)
+        icon = "🏕" if event.is_shift else "🎯"
         text = (
-            f"{_kind(event)}: {event.title}\n\n"
+            f"{icon} {_kind(event)}: {event.title}\n\n"
             + (f"{event.description}\n\n" if event.description else "")
             + f"📅 {event.date_range}\n"
             f"👶 Возраст: {event.age_range}\n"
             f"💰 {_price(event.price)}\n"
             f"👥 Записались: {places}" + (f"\n{texts.WITH_PARENTS}" if event.with_parents else "")
         )
-        return Screen(text, [[button("✅ Записаться", f"reg:{event.id}")], back("events")])
+        rows = [[button("✍️ Продолжить в боте", f"reg:{event.id}")]]
+        if ctx.webapp_url:
+            rows.append([link("🌐 Открыть форму записи", ctx.webapp_url)])
+        rows.extend([back("events", "◀️ К событиям"), home_button()])
+        return Screen(text, rows)
 
     # ---------- заявка (сценарии 6 и 14) ----------
 
@@ -469,12 +481,14 @@ class Handlers:
             return Screen(
                 texts.REGISTER_ERRORS[e.reason],
                 [back(f"ev:{d['event_id']}", "К событию"), home_button()],
+                stickers.ERROR,
             )
         if not d["shift"]:
             return Screen(
                 f"✅ Заявка принята!\n\nМероприятие: {d['event_title']}\n"
                 f"Участник: {d['guardian_name']}\n\nАдминистратор свяжется с вами.",
                 [[button("📞 Есть вопросы", "faq:contacts")], home_button()],
+                stickers.SUCCESS,
             )
         return Screen(
             f"✅ Заявка принята!\n\nСмена: {d['event_title']}\nУчастник: {d['participant']}\n\n"
@@ -484,6 +498,7 @@ class Handlers:
                 [button("📞 Есть вопросы", "faq:contacts")],
                 home_button(),
             ],
+            stickers.SUCCESS,
         )
 
     # ---------- мои записи ----------

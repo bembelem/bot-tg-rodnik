@@ -32,6 +32,25 @@
   <script type="text/javascript" src="{{ url_for('admin:statics', path='js/select2.full.min.js') }}"></script>
   <script type="text/javascript" src="{{ url_for('admin:statics', path='js/flatpickr.min.js') }}"></script>
   <script type="text/javascript" src="{{ url_for('admin:statics', path='js/main.js') }}"></script>
+  <script>
+    (() => {
+      const syncParentsField = () => {
+        const kind = document.querySelector('#kind');
+        const parents = document.querySelector('#with_parents');
+        if (!kind || !parents) return;
+
+        const field = parents.closest('.form-group') || parents.parentElement;
+        const isShift = kind.value === 'shift';
+        field.hidden = !isShift;
+        if (!isShift) parents.checked = false;
+      };
+
+      document.addEventListener('DOMContentLoaded', () => {
+        syncParentsField();
+        document.querySelector('#kind')?.addEventListener('change', syncParentsField);
+      });
+    })();
+  </script>
   {% block tail %}
   {% endblock %}
 </body>

@@ -18,6 +18,7 @@ def link(text: str, url: str) -> Button:
 class Screen:
     text: str
     rows: Rows = field(default_factory=list)
+    sticker_code: str | None = None
 
     def body(self) -> dict:
         """NewMessageBody. Пустой attachments убирает старую клавиатуру при правке."""
@@ -25,6 +26,9 @@ class Screen:
         if self.rows:
             attachments.append({"type": "inline_keyboard", "payload": {"buttons": self.rows}})
         return {"text": self.text[:4000], "attachments": attachments}
+
+    def sticker_body(self) -> dict:
+        return {"attachments": [{"type": "sticker", "payload": {"code": self.sticker_code}}]}
 
 
 def home_button() -> list[Button]:
