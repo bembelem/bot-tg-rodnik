@@ -13,7 +13,7 @@ from rodnik.adapters.telegram.screens import main_menu
 from rodnik.config import Settings
 from rodnik.core import texts
 from rodnik.core.models import Account, Channel, RegistrationStatus
-from rodnik.core.services import accounts, events, linking, registrations
+from rodnik.core.services import accounts, content, events, linking, registrations
 from rodnik.core.services.linking import CODE_TTL
 
 router = Router(name="user")
@@ -73,35 +73,39 @@ async def cancel_fsm(
 # О лагере и частые вопросы
 
 FAQ = {
-    "faq_shifts": texts.SHIFTS,
-    "faq_prices": texts.PRICES,
-    "faq_included": texts.INCLUDED,
-    "faq_join": texts.HOW_TO_JOIN,
-    "faq_contacts": texts.CONTACTS,
+    "faq_shifts": "shifts",
+    "faq_prices": "prices",
+    "faq_included": "included",
+    "faq_join": "how_to_join",
+    "faq_contacts": "contacts",
 }
 
 
 @router.callback_query(F.data == "about")
-async def page_about(call: CallbackQuery):
+async def page_about(call: CallbackQuery, session: AsyncSession):
     await call.answer()
-    await call.message.edit_text(escape(texts.ABOUT), reply_markup=kbs.about_kb())
+    await call.message.edit_text(
+        escape(await content.get(session, "about")), reply_markup=kbs.about_kb()
+    )
 
 
 @router.callback_query(F.data.in_(FAQ))
-async def page_faq(call: CallbackQuery):
+async def page_faq(call: CallbackQuery, session: AsyncSession):
     await call.answer()
-    await call.message.edit_text(escape(FAQ[call.data]), reply_markup=kbs.faq_kb())
+    await call.message.edit_text(
+        escape(await content.get(session, FAQ[call.data])), reply_markup=kbs.faq_kb()
+    )
 
 
 # команды из BotMan: /session, /price, /signup
 @router.message(Command("session"))
-async def cmd_session(message: Message):
-    await message.answer(escape(texts.SHIFTS), reply_markup=kbs.faq_kb())
+async def cmd_session(message: Message, session: AsyncSession):
+    await message.answer(escape(await content.get(session, "shifts")), reply_markup=kbs.faq_kb())
 
 
 @router.message(Command("price"))
-async def cmd_price(message: Message):
-    await message.answer(escape(texts.PRICES), reply_markup=kbs.faq_kb())
+async def cmd_price(message: Message, session: AsyncSession):
+    await message.answer(escape(await content.get(session, "prices")), reply_markup=kbs.faq_kb())
 
 
 @router.message(Command("signup"))

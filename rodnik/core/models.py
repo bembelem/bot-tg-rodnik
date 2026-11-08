@@ -236,3 +236,13 @@ class Delivery(Base):
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     sent_at: Mapped[datetime | None] = mapped_column(TIMESTAMP)
     last_error: Mapped[str | None] = mapped_column(Text)
+
+
+class BotContent(Base):
+    """Редактируемый контент справки для Telegram и MAX."""
+
+    __tablename__ = "bot_content"
+
+    key: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    label: Mapped[str] = mapped_column(String(128))
+    value: Mapped[str] = mapped_column(Text)
