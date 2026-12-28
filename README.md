@@ -9,7 +9,6 @@
 | Telegram | [@ecocamp_rodnik_bot](https://t.me/ecocamp_rodnik_bot) | родители, участники, администраторы |
 | MAX | бот `se14891813_bot` | родители, участники, администраторы |
 | Форма записи | https://rodnik-bots-neekich.msk1.amvera.tech/webapp/ | родители и участники |
-| Веб-админка | https://rodnik-bots-neekich.msk1.amvera.tech/admin/ | администраторы |
 
 ## Бот для записи
 
@@ -62,17 +61,3 @@
 | ✅ | Подтверждена | место закреплено за участником |
 | 🕐 | Лист ожидания | мест нет, участника уведомят при освобождении места |
 | ❌ | Отменена | заявка отменена участником или администратором |
-
-## Хостинг и деплой
-
-Приложение работает в **Amvera Cloud** (регион `Moscow-1`, хранилище `/data/db.sqlite3`, встроенный доступ к Telegram без отдельного прокси-сервера).
-
-Основные переменные окружения запуска:
-
-- `BOT_TOKEN`, `ADMIN_IDS` — Telegram-бот и список ID администраторов;
-- `MAX_BOT_TOKEN`, `MAX_ADMIN_IDS` — MAX-бот и список ID администраторов;
-- `DB_URL` — строка подключения к SQLite (`sqlite+aiosqlite:////data/db.sqlite3`);
-- `WEBAPP_URL` — публичный URL формы записи (`https://rodnik-bots-neekich.msk1.amvera.tech/webapp/`);
-- `ADMIN_PANEL_USER`, `ADMIN_PANEL_PASSWORD`, `ADMIN_PANEL_SECRET` — доступ к `/admin/`;
-- `GOOGLE_SERVICE_ACCOUNT_JSON`, `GOOGLE_SHEET_ID`, `GOOGLE_SYNC_MINUTES` — синхронизация с Google Таблицей;
-- `GITHUB_ISSUES_TOKEN`, `GITHUB_REPO` — автоматическое создание GitHub Issues из кнопки «Сообщить об ошибке».
