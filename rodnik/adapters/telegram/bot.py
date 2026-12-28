@@ -17,6 +17,7 @@ COMMANDS = [
     BotCommand(command="session", description="Когда смены"),
     BotCommand(command="price", description="Сколько стоит"),
     BotCommand(command="signup", description="Записаться"),
+    BotCommand(command="bug", description="Сообщить об ошибке"),
 ]
 
 

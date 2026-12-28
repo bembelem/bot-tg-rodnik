@@ -19,10 +19,9 @@ def main_kb(is_admin: bool, webapp_url: str = "") -> InlineKeyboardMarkup:
     kb.button(text="📅 Ближайшие события", callback_data="events_list")
     kb.button(text="📋 Мои записи", callback_data="my_registrations")
     kb.button(text="ℹ️ О лагере", callback_data="about")
-    kb.button(text="🐞 Сообщить об ошибке", callback_data="bug_report")
     if is_admin:
         kb.button(text="⚙️ Панель управления", callback_data="admin_panel")
-    kb.adjust(1, 1, 2, 1, 1)
+    kb.adjust(1, 1, 2, 1)
     return kb.as_markup()
 
 
@@ -33,8 +32,9 @@ def about_kb() -> InlineKeyboardMarkup:
     kb.button(text="🎒 Что входит в стоимость?", callback_data="faq_included")
     kb.button(text="✍️ Как записаться?", callback_data="faq_join")
     kb.button(text="📞 Есть вопросы", callback_data="faq_contacts")
+    kb.button(text="🐞 Сообщить об ошибке", callback_data="bug_report")
     kb.button(text="🏠 На главную", callback_data="home")
-    kb.adjust(2, 1, 1, 1, 1)
+    kb.adjust(2, 1, 1, 1, 1, 1)
     return kb.as_markup()
 
 

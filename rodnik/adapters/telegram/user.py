@@ -129,8 +129,16 @@ async def start_bug_report(call: CallbackQuery, state: FSMContext):
     await state.set_state(BugReportForm.waiting_text)
     await call.answer()
     await call.message.edit_text(
-        "🐞 <b>Сообщить об ошибке</b>\n\n"
-        "Опишите, что пошло не так — сообщение сразу уйдёт команде поддержки.",
+        "🐞 <b>Сообщить об ошибке</b>\n\nОпишите, что пошло не так:",
+        reply_markup=kbs.cancel_kb(),
+    )
+
+
+@router.message(Command("bug"))
+async def cmd_bug(message: Message, state: FSMContext):
+    await state.set_state(BugReportForm.waiting_text)
+    await message.answer(
+        "🐞 <b>Сообщить об ошибке</b>\n\nОпишите, что пошло не так:",
         reply_markup=kbs.cancel_kb(),
     )
 

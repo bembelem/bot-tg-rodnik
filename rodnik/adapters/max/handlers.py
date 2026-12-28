@@ -141,7 +141,6 @@ class Handlers:
         rows.extend([
             [button("📅 Ближайшие события", "events")],
             [button("📋 Мои записи", "regs"), button("🌲 О лагере", "about")],
-            [button("🐞 Сообщить об ошибке", "bug")],
         ])
         if await ctx.is_admin():
             rows.append([button("⚙️ Панель управления", "adm")])
@@ -180,6 +179,7 @@ class Handlers:
                 [button("💰 Сколько стоит?", "faq:price")],
                 [button("🎒 Что входит в стоимость?", "faq:included")],
                 [button("📞 Есть вопросы", "faq:contacts")],
+                [button("🐞 Сообщить об ошибке", "bug")],
                 home_button(),
             ],
         )
@@ -201,8 +201,7 @@ class Handlers:
     async def cb_bug(self, ctx: Ctx) -> Screen:
         self.forms[ctx.inc.user.user_id] = Form("bug")
         return Screen(
-            "🐞 Сообщить об ошибке\n\n"
-            "Опишите, что пошло не так — сообщение сразу уйдёт команде поддержки.",
+            "🐞 Сообщить об ошибке\n\nОпишите, что пошло не так:",
             [home_button()],
         )
 
@@ -494,6 +493,7 @@ class Handlers:
             [
                 [button("➕ Записать еще одного ребенка", f"reg:{d['event_id']}")],
                 [button("📞 Есть вопросы", "faq:contacts")],
+                [button("🐞 Сообщить об ошибке", "bug")],
                 home_button(),
             ],
             stickers.SUCCESS,
