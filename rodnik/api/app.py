@@ -29,7 +29,7 @@ from rodnik.adapters.telegram import stickers
 from rodnik.api.rate_limit import RegistrationLimiter
 from rodnik.config import ROOT, Settings
 from rodnik.core.models import Account, Channel, Event, EventKind, Submitter
-from rodnik.core.services import accounts, events, notifications, registrations
+from rodnik.core.services import accounts, bug_reports, events, notifications, registrations
 from rodnik.core.services.registrations import (
     Guardian,
     RegisterError,
@@ -112,6 +112,16 @@ class RegisterOut(BaseModel):
     success: bool
     created: int
     results: list[ShiftResult]
+
+
+class BugReportIn(BaseModel):
+    message: str = Field(min_length=5, max_length=2000)
+    contact: str | None = Field(default=None, max_length=200)
+    telegramInitData: str | None = None
+
+
+class BugReportOut(BaseModel):
+    ok: bool = True
 
 
 def verify_telegram_init_data(init_data: str, bot_token: str) -> dict | None:
@@ -331,6 +341,31 @@ def create_app(
                 logger.warning(f"Не удалось отправить WebApp-стикер Telegram: {exc!r}")
         limiter.success(reservation)
         return RegisterOut(success=True, created=len(titles), results=results)
+
+    @app.post("/api/bug-report", response_model=BugReportOut)
+    async def report_bug(payload: BugReportIn, request: Request, session: SessionDep):
+        user = (
+            verify_telegram_init_data(payload.telegramInitData, settings.BOT_TOKEN)
+            if payload.telegramInitData
+            else None
+        )
+        if user:
+            name = " ".join(p for p in (user.get("first_name"), user.get("last_name")) if p)
+            uname = f" (@{user['username']})" if user.get("username") else ""
+            author = f"{name or 'Пользователь'}{uname}, TG #{user['id']}"
+        else:
+            ip = request.client.host if request.client else "unknown"
+            author = f"Посетитель WebApp ({ip})"
+        await bug_reports.submit(
+            session,
+            settings,
+            source="WebApp",
+            author=author,
+            message=payload.message,
+            contact=payload.contact,
+        )
+        await session.commit()
+        return BugReportOut(ok=True)
 
     uploads = media.uploads_dir(settings)
     uploads.mkdir(parents=True, exist_ok=True)

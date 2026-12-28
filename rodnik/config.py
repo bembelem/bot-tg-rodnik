@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     GOOGLE_SHEET_ID: str = ""
     GOOGLE_SYNC_MINUTES: float = 10
 
+    # GitHub Issues для сообщений об ошибках (fine-grained PAT с правом Issues: Write)
+    GITHUB_ISSUES_TOKEN: str = ""
+    GITHUB_REPO: str = "bembelem/bot-tg-rodnik"
+
     FORMAT_LOG: str = "{time:YYYY-MM-DD at HH:mm:ss} | {level} | {message}"
     LOG_ROTATION: str = "10 MB"
 

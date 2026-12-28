@@ -9,11 +9,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from rodnik.adapters.max import stickers, texts
 from rodnik.adapters.max.keyboards import Rows, Screen, back, button, home_button, link
 from rodnik.adapters.max.updates import Incoming, Kind
+from rodnik.config import Settings
 from rodnik.core import texts as core_texts
 from rodnik.core.models import Account, Channel, Event, EventKind, RegistrationStatus, Submitter
-from rodnik.core.services import accounts, content, events, linking, notifications, registrations
+from rodnik.core.services import (
+    accounts,
+    bug_reports,
+    content,
+    events,
+    notifications,
+    registrations,
+)
 from rodnik.core.services.accounts import Recipient
-from rodnik.core.services.linking import LinkResult
 from rodnik.core.services.registrations import (
     Guardian,
     RegisterError,
@@ -44,6 +51,7 @@ class Ctx:
     admins: Collection[Recipient]
     webapp_url: str
     admin_url: str = ""
+    settings: Settings = field(default_factory=Settings)
 
     async def is_admin(self) -> bool:
         return await accounts.is_admin(self.session, self.account.id, self.admins)
@@ -116,18 +124,6 @@ class Handlers:
             return Screen("Выберите вариант кнопкой ниже.", [home_button()])
         return await step(ctx, form, text)
 
-    async def link(self, session: AsyncSession, inc: Incoming) -> Screen:
-        """/link КОД. До get_or_create: в MAX заявителя может еще не быть."""
-        parts = inc.text.split()
-        if len(parts) != 2:
-            return Screen(texts.LINK_USAGE)
-        result = await linking.redeem_code(session, parts[1], Channel.MAX, str(inc.user.user_id))
-        text = {
-            LinkResult.LINKED: texts.LINK_OK,
-            LinkResult.ALREADY_LINKED: texts.LINK_ALREADY,
-        }.get(result, texts.LINK_INVALID)
-        return Screen(text, [home_button()] if result != LinkResult.INVALID else [])
-
     async def start(self, ctx: Ctx) -> Screen:
         self.forms.pop(ctx.inc.user.user_id, None)
         return await self.home(
@@ -144,8 +140,8 @@ class Handlers:
             rows.append([link("📝 Записаться на смену", ctx.webapp_url)])
         rows.extend([
             [button("📅 Ближайшие события", "events")],
-            [button("📋 Мои записи", "regs"), button("👤 Мой профиль", "profile")],
-            [button("🌲 О лагере", "about")],
+            [button("📋 Мои записи", "regs"), button("🌲 О лагере", "about")],
+            [button("🐞 Сообщить об ошибке", "bug")],
         ])
         if await ctx.is_admin():
             rows.append([button("⚙️ Панель управления", "adm")])
@@ -200,26 +196,29 @@ class Handlers:
             return await self.cb_about(ctx)
         return Screen(text, [[button("📅 Записаться", "events")], back("about"), home_button()])
 
-    # ---------- профиль и привязка ----------
+    # ---------- сообщить об ошибке ----------
 
-    async def cb_profile(self, ctx: Ctx) -> Screen:
-        acc = ctx.account
-        linked = await accounts.identities_of(ctx.session, acc.id)
-        channels = ", ".join(sorted(CHANNEL_LABELS.get(i.channel, i.channel) for i in linked))
-        text = (
-            "👤 Профиль\n\n"
-            f"Имя: {acc.full_name}\n"
-            f"Username: {'@' + acc.username if acc.username else 'не указан'}\n"
-            f"Телефон: {acc.phone or 'не указан'}\n"
-            f"Мессенджеры: {channels}"
-        )
-        return Screen(text, [[button("🔗 Привязать другой мессенджер", "linkcode")], home_button()])
-
-    async def cb_linkcode(self, ctx: Ctx) -> Screen:
-        code = await linking.create_code(ctx.session, ctx.account.id)
+    async def cb_bug(self, ctx: Ctx) -> Screen:
+        self.forms[ctx.inc.user.user_id] = Form("bug")
         return Screen(
-            f"Отправьте боту в другом мессенджере:\n/link {code}\n\nКод действует 10 минут.",
-            [back("profile"), home_button()],
+            "🐞 Сообщить об ошибке\n\n"
+            "Опишите, что пошло не так — сообщение сразу уйдёт команде поддержки.",
+            [home_button()],
+        )
+
+    async def input_bug(self, ctx: Ctx, form: Form, text: str) -> Screen:
+        clean = text.strip()
+        if len(clean) < 5:
+            return Screen("Опишите проблему чуть подробнее (хотя бы 5 символов).", [home_button()])
+        self.forms.pop(ctx.inc.user.user_id, None)
+        u = ctx.inc.user
+        username = f" (@{u.username})" if u.username else ""
+        author = f"{ctx.account.full_name}{username}, MAX #{u.user_id}"
+        await bug_reports.submit(
+            ctx.session, ctx.settings, source="MAX", author=author, message=clean
+        )
+        return await self.home(
+            ctx, "✅ Спасибо! Сообщение об ошибке отправлено, мы скоро разберёмся."
         )
 
     # ---------- события ----------

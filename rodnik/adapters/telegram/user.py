@@ -1,10 +1,11 @@
-"""Заявитель: старт, справка, профиль и привязка, мои записи."""
+"""Заявитель: старт, справка, мои записи, сообщения об ошибках."""
 
 from html import escape
 
 from aiogram import F, Router
-from aiogram.filters import Command, CommandObject, CommandStart
+from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,11 +13,14 @@ from rodnik.adapters.telegram import kbs, stickers
 from rodnik.adapters.telegram.screens import main_menu
 from rodnik.config import Settings
 from rodnik.core import texts
-from rodnik.core.models import Account, Channel, RegistrationStatus
-from rodnik.core.services import accounts, content, events, linking, registrations
-from rodnik.core.services.linking import CODE_TTL
+from rodnik.core.models import Account, RegistrationStatus
+from rodnik.core.services import bug_reports, content, events, registrations
 
 router = Router(name="user")
+
+
+class BugReportForm(StatesGroup):
+    waiting_text = State()
 
 
 # Старт и главное меню
@@ -117,49 +121,45 @@ async def cmd_signup(message: Message, session: AsyncSession):
     await message.answer("📅 <b>Выберите смену:</b>", reply_markup=kbs.events_kb(active))
 
 
-# Профиль и привязка мессенджера
+# Сообщить об ошибке
 
 
-@router.callback_query(F.data == "my_profile")
-async def page_profile(call: CallbackQuery, session: AsyncSession, account: Account):
+@router.callback_query(F.data == "bug_report")
+async def start_bug_report(call: CallbackQuery, state: FSMContext):
+    await state.set_state(BugReportForm.waiting_text)
     await call.answer()
-    linked = {i.channel for i in await accounts.identities_of(session, account.id)}
-    channels = "\n".join(
-        f"  {label}: {'✅ привязан' if channel in linked else 'не привязан'}"
-        for channel, label in texts.CHANNEL_LABELS.items()
-    )
-    text = (
-        "👤 <b>Ваш профиль</b>\n\n"
-        f"Имя: {escape(account.full_name)}\n"
-        f"Username: @{escape(account.username or '—')}\n"
-        f"Телефон: {account.phone or 'не указан'}\n\n"
-        f"Мессенджеры:\n{channels}"
-    )
-    await call.message.edit_text(text, reply_markup=kbs.profile_kb())
-
-
-@router.callback_query(F.data == "link_create")
-async def link_create(call: CallbackQuery, session: AsyncSession, account: Account):
-    await call.answer()
-    code = await linking.create_code(session, account.id)
-    minutes = int(CODE_TTL.total_seconds() // 60)
     await call.message.edit_text(
-        escape(texts.link_code(code, minutes)), reply_markup=kbs.back_kb("my_profile")
+        "🐞 <b>Сообщить об ошибке</b>\n\n"
+        "Опишите, что пошло не так — сообщение сразу уйдёт команде поддержки.",
+        reply_markup=kbs.cancel_kb(),
     )
 
 
-@router.message(Command("link"))
-async def cmd_link(
-    message: Message, command: CommandObject, state: FSMContext, session: AsyncSession
+@router.message(BugReportForm.waiting_text, F.text)
+async def receive_bug_report(
+    message: Message,
+    state: FSMContext,
+    session: AsyncSession,
+    account: Account,
+    settings: Settings,
 ):
-    await state.clear()
-    if not command.args:
-        await message.answer(escape(texts.LINK_USAGE), reply_markup=kbs.home_kb())
+    text = (message.text or "").strip()
+    if len(text) < 5:
+        await message.answer(
+            "Опишите проблему чуть подробнее (хотя бы 5 символов).",
+            reply_markup=kbs.cancel_kb(),
+        )
         return
-    result = await linking.redeem_code(
-        session, command.args, Channel.TELEGRAM, str(message.from_user.id)
+    await state.clear()
+    username = f" (@{message.from_user.username})" if message.from_user.username else ""
+    author = f"{message.from_user.full_name}{username}, TG #{message.from_user.id}"
+    await bug_reports.submit(
+        session, settings, source="Telegram", author=author, message=text
     )
-    await message.answer(escape(texts.LINK_RESULTS[result]), reply_markup=kbs.home_kb())
+    await message.answer(
+        "✅ Спасибо! Сообщение об ошибке отправлено, мы скоро разберёмся.",
+        reply_markup=await main_menu(session, account, settings),
+    )
 
 
 # Мои записи

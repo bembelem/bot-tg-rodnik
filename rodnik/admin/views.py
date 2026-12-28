@@ -81,6 +81,19 @@ def _submitted_by(reg: Registration, _) -> str:
     return label
 
 
+_CHANNEL_SHORT = {"telegram": "TG", "max": "MAX"}
+
+
+def _account_with_ids(account: Account) -> str:
+    ids = [
+        f"{_CHANNEL_SHORT.get(i.channel, i.channel)} #{i.external_id}"
+        for i in account.identities
+    ]
+    if ids:
+        return f"{account.full_name} ({', '.join(ids)})"
+    return account.full_name
+
+
 # встроенная выгрузка SQLAdmin не учитывает фильтры, списки выгружаются действием у события
 class RegistrationAdmin(ModelView, model=Registration):
     name = "Участник"
@@ -108,9 +121,7 @@ class RegistrationAdmin(ModelView, model=Registration):
         Registration.id,
         "event",
         "account",
-        "child",
         "display_name",
-        Registration.participant_name,
         Registration.age_at_start,
         Registration.first_time,
         Registration.guardian_name,
@@ -159,8 +170,7 @@ class RegistrationAdmin(ModelView, model=Registration):
     }
     column_formatters_detail = {
         **column_formatters,
-        "account": lambda m, _: m.account.full_name,
-        "child": lambda m, _: m.child.full_name if m.child else "",
+        "account": lambda m, _: _account_with_ids(m.account),
         "consent_at": lambda m, _: _datetime(m.consent_at) or "нет",
         "updated_at": lambda m, _: _datetime(m.updated_at),
     }
@@ -238,7 +248,23 @@ class RegistrationAdmin(ModelView, model=Registration):
         )
 
     def details_query(self, request: Request) -> Select:
-        return self.list_query(request).where(Registration.id == int(request.path_params["pk"]))
+        return (
+            select(Registration)
+            .options(
+                selectinload(Registration.event),
+                selectinload(Registration.child),
+                selectinload(Registration.account).selectinload(Account.identities),
+            )
+            .where(Registration.id == int(request.path_params["pk"]))
+        )
+
+    def hidden_detail_fields(self, model: Registration) -> set[str]:
+        """Скрываем только поля, которых не может быть у данного типа события."""
+        if not model.event.is_shift:
+            return {"age_at_start", "first_time", "companion1", "companion2", "submitted_by"}
+        if not model.event.with_parents:
+            return {"companion1", "companion2"}
+        return set()
 
     async def scaffold_form(self, rules: list[str] | None = None) -> type[Form]:
         if rules is self._form_create_rules:

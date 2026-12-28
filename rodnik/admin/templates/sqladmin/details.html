@@ -19,7 +19,9 @@
             </tr>
           </thead>
           <tbody>
+            {% set hidden = model_view.hidden_detail_fields(model) if model_view.hidden_detail_fields is defined else () %}
             {% for name in model_view._details_prop_names %}
+            {% if name not in hidden %}
             {% set label = model_view._column_labels.get(name, name) %}
             <tr>
               <td>{{ label }}</td>
@@ -43,6 +45,7 @@
               <td>{{ formatted_value }}</td>
               {% endif %}
             </tr>
+            {% endif %}
             {% endfor %}
           </tbody>
         </table>

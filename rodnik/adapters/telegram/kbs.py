@@ -18,8 +18,8 @@ def main_kb(is_admin: bool, webapp_url: str = "") -> InlineKeyboardMarkup:
         kb.button(text="📝 Записаться на смену", web_app=WebAppInfo(url=webapp_url))
     kb.button(text="📅 Ближайшие события", callback_data="events_list")
     kb.button(text="📋 Мои записи", callback_data="my_registrations")
-    kb.button(text="👤 Мой профиль", callback_data="my_profile")
     kb.button(text="ℹ️ О лагере", callback_data="about")
+    kb.button(text="🐞 Сообщить об ошибке", callback_data="bug_report")
     if is_admin:
         kb.button(text="⚙️ Панель управления", callback_data="admin_panel")
     kb.adjust(1, 1, 2, 1, 1)
@@ -153,14 +153,12 @@ def reg_done_kb(event_id: int, shift: bool = True) -> InlineKeyboardMarkup:
     return kb.as_markup()
 
 
-# Профиль и записи
+# Записи
 
 
-def profile_kb() -> InlineKeyboardMarkup:
+def cancel_kb() -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
-    kb.button(text="🔗 Привязать другой мессенджер", callback_data="link_create")
-    kb.button(text="🏠 На главную", callback_data="home")
-    kb.adjust(1)
+    kb.button(text="❌ Отмена", callback_data="cancel_fsm")
     return kb.as_markup()
 
 

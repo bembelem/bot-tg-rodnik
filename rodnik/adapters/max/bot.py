@@ -39,27 +39,25 @@ class MaxBot:
 
     async def process(self, inc: Incoming) -> Screen:
         async with self.session_maker() as session:
-            if inc.kind == Kind.TEXT and inc.text.split(maxsplit=1)[:1] == ["/link"]:
-                screen = await self.handlers.link(session, inc)
-            else:
-                account, created = await accounts.get_or_create(
-                    session,
-                    Channel.MAX,
-                    str(inc.user.user_id),
-                    username=inc.user.username,
-                    first_name=inc.user.first_name,
-                    last_name=inc.user.last_name,
-                )
-                ctx = Ctx(
-                    session=session,
-                    account=account,
-                    inc=inc,
-                    created=created,
-                    admins=self.settings.admins,
-                    webapp_url=self.settings.WEBAPP_URL,
-                    admin_url=self.settings.admin_url,
-                )
-                screen = await self.handlers.handle(ctx)
+            account, created = await accounts.get_or_create(
+                session,
+                Channel.MAX,
+                str(inc.user.user_id),
+                username=inc.user.username,
+                first_name=inc.user.first_name,
+                last_name=inc.user.last_name,
+            )
+            ctx = Ctx(
+                session=session,
+                account=account,
+                inc=inc,
+                created=created,
+                admins=self.settings.admins,
+                webapp_url=self.settings.WEBAPP_URL,
+                admin_url=self.settings.admin_url,
+                settings=self.settings,
+            )
+            screen = await self.handlers.handle(ctx)
             await session.commit()
         await self.reply(inc, screen)
         return screen

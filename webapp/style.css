@@ -191,3 +191,20 @@ input:focus { border-color: var(--accent); }
 .hero-picture { position: absolute; inset: 0; display: block; }
 .hero-picture img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 72%; }
 @media (max-width: 600px) { .hero { height: 500px; } .hero-picture img { object-position: center top; } }
+
+/* Сообщить об ошибке */
+.bug-foot { margin-top: 28px; text-align: center; }
+.bug-link {
+  background: none; border: none; cursor: pointer; font: inherit; font-size: 13px;
+  color: var(--ink-soft); text-decoration: underline; padding: 6px 10px;
+}
+.bug-panel { text-align: left; margin-top: 12px; }
+.bug-panel textarea {
+  width: 100%; font: inherit; font-size: 15px; color: var(--ink);
+  background: #f5fbfd; border: 1.5px solid var(--line); border-radius: 14px;
+  padding: 10px 12px; resize: vertical; margin-bottom: 10px;
+}
+.bug-panel textarea:focus { outline: none; border-color: var(--accent); background: #fff; }
+.bug-status { margin: 8px 0; font-size: 13px; color: var(--forest); min-height: 18px; }
+.bug-status.err { color: var(--error); }
+.bug-actions { display: flex; gap: 10px; margin-top: 8px; }
