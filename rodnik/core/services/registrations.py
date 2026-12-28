@@ -185,14 +185,18 @@ async def register(
     if len(going) > 2:
         raise ValueError("не больше двух сопровождающих")
     left = await events.slots_left(session, event)
-    if left is not None and left < 1 + len(going):
-        raise RegistrationError(RegisterError.NO_SLOTS)
+    initial_status = (
+        RegistrationStatus.WAITLIST
+        if left is not None and left < 1 + len(going)
+        else RegistrationStatus.PENDING
+    )
 
     reg = Registration(
         event_id=event_id,
         account_id=account_id,
         child_id=child_id,
         participant_name=participant_name,
+        status=initial_status,
         comment=comment,
         guardian_name=guardian_name,
         guardian_phone=guardian_phone,
@@ -331,13 +335,41 @@ async def list_all(session: AsyncSession) -> list[Registration]:
 async def set_status(
     session: AsyncSession, reg_id: int, status: RegistrationStatus
 ) -> Registration | None:
-    """Меняет статус (действие админа) и уведомляет родителя во всех мессенджерах."""
+    """Меняет статус (действие админа) и уведомляет родителя во всех мессенджерах.
+
+    Если после подтверждения заявки свободных мест больше не хватает для оставшихся
+    неподтвержденных заявок на это событие, они автоматически переводятся в лист ожидания.
+    """
     reg = await get_full(session, reg_id)
     if reg is None:
         return None
     reg.status = status
     await session.flush()
     await notifications.to_account(session, reg.account_id, texts.status_changed(reg))
+
+    if status == RegistrationStatus.CONFIRMED:
+        left = await events.slots_left(session, reg.event)
+        if left is not None:
+            pending = list(
+                await session.scalars(
+                    select(Registration)
+                    .options(*_WITH_DETAILS)
+                    .where(
+                        Registration.event_id == reg.event_id,
+                        Registration.id != reg.id,
+                        Registration.status == RegistrationStatus.PENDING,
+                    )
+                )
+            )
+            moved = [r for r in pending if r.seats > left]
+            for other in moved:
+                other.status = RegistrationStatus.WAITLIST
+            if moved:
+                await session.flush()
+                for other in moved:
+                    await notifications.to_account(
+                        session, other.account_id, texts.status_changed(other)
+                    )
     return reg
 
 

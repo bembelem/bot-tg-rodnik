@@ -45,7 +45,7 @@ def new_registration(event: Event, participant: str, reg: Registration) -> str:
     head = (
         f"📝 Новая заявка!\n\n{EVENT_KINDS[event.kind]}: {event.title}\nУчастник: {participant}\n"
     )
-    status = f"Статус: {STATUS_LABELS[RegistrationStatus.PENDING]}"
+    status = f"Статус: {STATUS_LABELS.get(reg.status, reg.status)}"
     if not event.is_shift:
         return head + f"Телефон: {reg.guardian_phone}\n" + status
     text = (

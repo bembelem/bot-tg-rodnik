@@ -46,7 +46,7 @@ function renderCards() {
     const full = e.slotsLeft === 0;
     const low = e.slotsLeft !== null && e.slotsLeft <= 3;
     const card = document.createElement("article");
-    card.className = "card" + (full ? " full" : "") + (selected.has(e.id) ? " selected" : "");
+    card.className = "card" + (selected.has(e.id) ? " selected" : "");
     card.innerHTML = `
       <div class="card-art">${art(e.image, i)}</div>
       <div class="card-body">
@@ -66,10 +66,9 @@ function renderCards() {
     card.querySelector(".card-meta").textContent = meta.filter(Boolean).join(" · ");
     card.querySelector(".card-desc").textContent = e.description || "";
     card.querySelector(".slots").textContent =
-      full ? "Мест нет" : e.slotsLeft === null ? "Есть места" : `Свободно ${e.slotsLeft}`;
+      full ? "Лист ожидания" : e.slotsLeft === null ? "Есть места" : `Свободно ${e.slotsLeft}`;
     const btn = card.querySelector(".pill");
-    btn.textContent = full ? "Мест нет" : selected.has(e.id) ? "✓ Выбрано" : "Выбрать";
-    btn.disabled = full;
+    btn.textContent = selected.has(e.id) ? "✓ Выбрано" : full ? "В лист ожидания" : "Выбрать";
     btn.addEventListener("click", () => toggle(e));
     wrap.appendChild(card);
   });
@@ -322,7 +321,8 @@ $("btnSubmit").addEventListener("click", async () => {
     const data = await res.json();
     const failed = data.results.filter(r => !r.ok).map(r => `${nameOf(r.shiftId)}: ${r.message}`).join("\n");
     if (!data.success) { banner(failed || "Заявку не удалось принять."); return; }
-    done(body, failed);
+    const waitlisted = data.results.some(r => r.ok && r.waitlist);
+    done(body, failed, waitlisted);
   } catch (e) {
     banner(e.message || "Не удалось отправить заявку. Попробуйте еще раз.");
   } finally {
@@ -333,9 +333,11 @@ $("btnSubmit").addEventListener("click", async () => {
 
 // Шаг 3: готово
 
-function done(body, failed) {
+function done(body, failed, waitlisted = false) {
   let text;
-  if (!isShift()) {
+  if (waitlisted) {
+    text = "Свободные места уже заняты, поэтому ваша заявка добавлена в лист ожидания. Если место освободится, администратор свяжется с вами.";
+  } else if (!isShift()) {
     text = "Администратор свяжется с вами, чтобы подтвердить запись.";
   } else if (body.firstTime) {
     text = "Ожидайте подтверждения или звонка администратора для подтверждения записи.";

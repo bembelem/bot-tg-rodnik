@@ -33,8 +33,8 @@ class EventKind(StrEnum):
     EVENT = "event"  # мероприятие: записывается сам человек
 
 
-# занимают место на событии
-ACTIVE_STATUSES = (RegistrationStatus.PENDING, RegistrationStatus.CONFIRMED)
+# занимают место на событии только подтвержденные администратором заявки
+ACTIVE_STATUSES = (RegistrationStatus.CONFIRMED,)
 
 
 class Submitter(StrEnum):

@@ -91,9 +91,6 @@ async def reg_start(
     if event is None or not event.is_active:
         await call.answer(texts.REGISTER_ERRORS["event_inactive"], show_alert=True)
         return
-    if await events.slots_left(session, event) == 0:
-        await call.answer(texts.REGISTER_ERRORS["no_slots"], show_alert=True)
-        return
     await call.answer()
     await state.clear()
     await state.update_data(

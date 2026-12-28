@@ -260,8 +260,6 @@ class Handlers:
         event = await events.get(ctx.session, int(event_id))
         if event is None or not event.is_active:
             return Screen(texts.REGISTER_ERRORS[RegisterError.EVENT_INACTIVE], [back("events")])
-        if await events.slots_left(ctx.session, event) == 0:
-            return Screen(texts.REGISTER_ERRORS[RegisterError.NO_SLOTS], [back(f"ev:{event.id}")])
         data = {
             "event_id": event.id,
             "event_title": event.title,

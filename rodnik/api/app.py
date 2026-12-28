@@ -28,7 +28,14 @@ from rodnik import media
 from rodnik.adapters.telegram import stickers
 from rodnik.api.rate_limit import RegistrationLimiter
 from rodnik.config import ROOT, Settings
-from rodnik.core.models import Account, Channel, Event, EventKind, Submitter
+from rodnik.core.models import (
+    Account,
+    Channel,
+    Event,
+    EventKind,
+    RegistrationStatus,
+    Submitter,
+)
 from rodnik.core.services import accounts, bug_reports, events, notifications, registrations
 from rodnik.core.services.registrations import (
     Guardian,
@@ -104,6 +111,7 @@ class RegisterIn(BaseModel):
 class ShiftResult(BaseModel):
     shiftId: int
     ok: bool
+    waitlist: bool = False
     error: RegisterError | None = None
     message: str | None = None
 
@@ -146,8 +154,17 @@ def verify_telegram_init_data(init_data: str, bot_token: str) -> dict | None:
     return user
 
 
-def confirmation_text(participant: str, titles: list[str], is_shift: bool = True) -> str:
+def confirmation_text(
+    participant: str, titles: list[str], is_shift: bool = True, waitlist: bool = False
+) -> str:
     items = "\n".join(f"• {t}" for t in titles)
+    if waitlist:
+        return (
+            "🕐 Заявка добавлена в лист ожидания!\n\n"
+            f"Участник: {participant}\n"
+            f"Запись:\n{items}\n\n"
+            "Свободные места уже заняты. Если место освободится, администратор свяжется с вами."
+        )
     who = "с родителем" if is_shift else "с вами"
     return (
         "✅ Заявка принята!\n\n"
@@ -281,6 +298,7 @@ def create_app(
         results: list[ShiftResult] = []
         titles: list[str] = []
         is_shift = True
+        in_waitlist = False
         for shift_id in dict.fromkeys(payload.shiftIds):
             event = await events.get(session, shift_id)
             is_shift = event is None or event.is_shift
@@ -318,7 +336,9 @@ def create_app(
                     )
                 )
                 continue
-            results.append(ShiftResult(shiftId=shift_id, ok=True))
+            waitlisted = reg.status == RegistrationStatus.WAITLIST
+            in_waitlist = in_waitlist or waitlisted
+            results.append(ShiftResult(shiftId=shift_id, ok=True, waitlist=waitlisted))
             titles.append((await events.get(session, reg.event_id)).title)
 
         if not titles:
@@ -329,7 +349,7 @@ def create_app(
         await notifications.to_account(
             session,
             account.id,
-            confirmation_text(payload.participantName.strip(), titles, is_shift),
+            confirmation_text(payload.participantName.strip(), titles, is_shift, in_waitlist),
         )
         await session.commit()
         if user is not None and telegram_bot is not None:
