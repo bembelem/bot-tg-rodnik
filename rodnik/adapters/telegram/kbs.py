@@ -40,10 +40,20 @@ def about_kb() -> InlineKeyboardMarkup:
 
 def faq_kb() -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
-    kb.button(text="✍️ Хотим записаться", callback_data="events_list")
+    kb.button(text="✍️ Хотим записаться", callback_data="signup_choice")
     kb.button(text="◀️ Другие вопросы", callback_data="about")
     kb.button(text="🏠 На главную", callback_data="home")
     kb.adjust(1, 2)
+    return kb.as_markup()
+
+
+def signup_choice_kb(webapp_url: str = "") -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    if webapp_url:
+        kb.button(text="🌐 Записаться через форму", web_app=WebAppInfo(url=webapp_url))
+    kb.button(text="🤖 Записаться через бота", callback_data="events_list")
+    kb.button(text="🏠 На главную", callback_data="home")
+    kb.adjust(1)
     return kb.as_markup()
 
 
@@ -66,9 +76,9 @@ def events_kb(events: list[Event]) -> InlineKeyboardMarkup:
 
 def event_detail_kb(event_id: int, webapp_url: str = "") -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
-    kb.button(text="✍️ Продолжить в боте", callback_data=f"register_event_{event_id}")
     if webapp_url:
-        kb.button(text="🌐 Открыть форму записи", web_app=WebAppInfo(url=webapp_url))
+        kb.button(text="🌐 Записаться через форму", web_app=WebAppInfo(url=webapp_url))
+    kb.button(text="🤖 Записаться через бота", callback_data=f"register_event_{event_id}")
     kb.button(text="◀️ К событиям", callback_data="events_list")
     kb.button(text="🏠 На главную", callback_data="home")
     kb.adjust(1)

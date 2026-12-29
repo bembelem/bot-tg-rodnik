@@ -112,8 +112,30 @@ async def cmd_price(message: Message, session: AsyncSession):
     await message.answer(escape(await content.get(session, "prices")), reply_markup=kbs.faq_kb())
 
 
+@router.callback_query(F.data == "signup_choice")
+async def page_signup_choice(call: CallbackQuery, session: AsyncSession, settings: Settings):
+    await call.answer()
+    if settings.WEBAPP_URL:
+        await call.message.edit_text(
+            "✍️ <b>Как удобнее записаться?</b>\n\nВыберите способ записи:",
+            reply_markup=kbs.signup_choice_kb(settings.WEBAPP_URL),
+        )
+        return
+    active = await events.list_active(session)
+    if not active:
+        await call.message.edit_text("📅 Пока нет открытых смен.", reply_markup=kbs.home_kb())
+        return
+    await call.message.edit_text("📅 <b>Выберите смену:</b>", reply_markup=kbs.events_kb(active))
+
+
 @router.message(Command("signup"))
-async def cmd_signup(message: Message, session: AsyncSession):
+async def cmd_signup(message: Message, session: AsyncSession, settings: Settings):
+    if settings.WEBAPP_URL:
+        await message.answer(
+            "✍️ <b>Как удобнее записаться?</b>\n\nВыберите способ записи:",
+            reply_markup=kbs.signup_choice_kb(settings.WEBAPP_URL),
+        )
+        return
     active = await events.list_active(session)
     if not active:
         await message.answer("📅 Пока нет открытых смен.", reply_markup=kbs.home_kb())

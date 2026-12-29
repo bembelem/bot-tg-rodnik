@@ -194,7 +194,19 @@ class Handlers:
         text = await content.get(ctx.session, keys[topic]) if topic in keys else None
         if text is None:
             return await self.cb_about(ctx)
-        return Screen(text, [[button("📅 Записаться", "events")], back("about"), home_button()])
+        return Screen(text, [[button("📅 Записаться", "signup")], back("about"), home_button()])
+
+    async def cb_signup(self, ctx: Ctx) -> Screen:
+        if not ctx.webapp_url:
+            return await self.cb_events(ctx)
+        return Screen(
+            "✍️ <b>Как удобнее записаться?</b>\n\nВыберите способ записи:",
+            [
+                [link("🌐 Записаться через форму", ctx.webapp_url)],
+                [button("🤖 Записаться через бота", "events")],
+                home_button(),
+            ],
+        )
 
     # ---------- сообщить об ошибке ----------
 
@@ -247,9 +259,10 @@ class Handlers:
             f"💰 {_price(event.price)}\n"
             f"👥 Записались: {places}" + (f"\n{texts.WITH_PARENTS}" if event.with_parents else "")
         )
-        rows = [[button("✍️ Продолжить в боте", f"reg:{event.id}")]]
+        rows: Rows = []
         if ctx.webapp_url:
-            rows.append([link("🌐 Открыть форму записи", ctx.webapp_url)])
+            rows.append([link("🌐 Записаться через форму", ctx.webapp_url)])
+        rows.append([button("🤖 Записаться через бота", f"reg:{event.id}")])
         rows.extend([back("events", "◀️ К событиям"), home_button()])
         return Screen(text, rows)
 
