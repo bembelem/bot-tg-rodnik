@@ -200,7 +200,7 @@ class Handlers:
         if not ctx.webapp_url:
             return await self.cb_events(ctx)
         return Screen(
-            "✍️ <b>Как удобнее записаться?</b>\n\nВыберите способ записи:",
+            "✍️ Как удобнее записаться?\n\nВыберите способ записи:",
             [
                 [link("🌐 Записаться через форму", ctx.webapp_url)],
                 [button("🤖 Записаться через бота", "events")],
@@ -242,7 +242,7 @@ class Handlers:
             [button(f"{_kind(e)}: {e.title}{_parents_mark(e)}"[:120], f"ev:{e.id}")]
             for e in items[:LIST_LIMIT]
         ]
-        return Screen("📅 <b>Ближайшие события</b>\n\nВыберите событие:", [*rows, home_button()])
+        return Screen("📅 Ближайшие события\n\nВыберите событие:", [*rows, home_button()])
 
     async def cb_ev(self, ctx: Ctx, event_id: str) -> Screen:
         event = await events.get(ctx.session, int(event_id))
