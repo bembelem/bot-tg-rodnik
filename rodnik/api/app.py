@@ -11,6 +11,7 @@ POST /api/register  заявка на одну смену или меропри�
 import hashlib
 import hmac
 import json
+import time
 import urllib.parse
 from collections.abc import AsyncIterator
 from typing import Annotated
@@ -228,6 +229,37 @@ def create_app(
         allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["*"],
     )
+
+    @app.middleware("http")
+    async def access_log(request: Request, call_next):
+        path = request.url.path
+        started = time.perf_counter()
+        fwd = request.headers.get("x-forwarded-for") or request.headers.get("x-real-ip")
+        ip = fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "-")
+        ua = (request.headers.get("user-agent") or "-")[:80]
+        try:
+            response = await call_next(request)
+        except Exception:
+            ms = int((time.perf_counter() - started) * 1000)
+            logger.exception(f"HTTP 500 {request.method} {path} ({ms}ms) ip={ip} ua={ua}")
+            raise
+        status = response.status_code
+        important = (
+            status >= 400
+            or path in ("/", "/webapp", "/webapp/")
+            or path.startswith("/api/")
+            or (path.startswith("/admin") and not path.startswith("/admin/statics/"))
+        )
+        if important:
+            ms = int((time.perf_counter() - started) * 1000)
+            msg = f"HTTP {status} {request.method} {path} ({ms}ms) ip={ip} ua={ua}"
+            if status >= 500:
+                logger.error(msg)
+            elif status >= 400:
+                logger.warning(msg)
+            else:
+                logger.info(msg)
+        return response
 
     async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
         async with request.app.state.session_maker() as session:
