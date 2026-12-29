@@ -45,6 +45,7 @@ def mount(
         # переведенные на русский копии шаблонов SQLAdmin
         templates_dir=str(TEMPLATES),
     )
+    admin.google_sheet_url = settings.google_sheet_url
     for view in VIEWS:
         admin.add_view(view)
     for view in admin.views:

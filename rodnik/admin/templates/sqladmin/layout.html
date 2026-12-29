@@ -22,6 +22,12 @@
           {{ display_menu(admin._menu, request) }}
         </div>
       </nav>
+      {% if admin.google_sheet_url %}
+      <a href="{{ admin.google_sheet_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-outline-light btn-icon m-2 px-2">
+        <i class="fa-solid fa-table me-2"></i>
+        <span>Google Таблица</span>
+      </a>
+      {% endif %}
       {% if admin.authentication_backend %}
       <a href="{{ request.url_for('admin:logout') }}" class="btn btn-secondary btn-icon m-2 px-2">
         <span class="me-2">Выйти</span>

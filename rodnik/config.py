@@ -49,6 +49,15 @@ class Settings(BaseSettings):
         return urljoin(self.WEBAPP_URL, "/admin/") if self.WEBAPP_URL else ""
 
     @property
+    def google_sheet_url(self) -> str:
+        """Ссылка на Google Таблицу с заявками, если задан GOOGLE_SHEET_ID."""
+        return (
+            f"https://docs.google.com/spreadsheets/d/{self.GOOGLE_SHEET_ID}/edit"
+            if self.GOOGLE_SHEET_ID
+            else ""
+        )
+
+    @property
     def admins(self) -> set[Recipient]:
         return {(Channel.TELEGRAM, str(i)) for i in self.ADMIN_IDS} | {
             (Channel.MAX, str(i)) for i in self.MAX_ADMIN_IDS
