@@ -296,7 +296,8 @@ function payload() {
   };
 }
 
-const banner = msg => { $("banner").textContent = msg; $("banner").classList.add("visible"); };
+const BUG_HINT = "\n\nЕсли ошибка повторяется, сообщите в боте: «О лагере» → «Сообщить об ошибке».";
+const banner = msg => { $("banner").textContent = msg + BUG_HINT; $("banner").classList.add("visible"); };
 const hideBanner = () => $("banner").classList.remove("visible");
 const nameOf = id => items.find(e => e.id === id)?.name || `№${id}`;
 
