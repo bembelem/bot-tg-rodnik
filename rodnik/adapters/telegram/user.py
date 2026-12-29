@@ -3,6 +3,7 @@
 from html import escape
 
 from aiogram import F, Router
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
@@ -56,10 +57,12 @@ async def page_home(
 ):
     await state.clear()
     await call.answer()
-    await call.message.answer(
-        f"👋 <b>{escape(call.from_user.full_name)}</b>, выберите действие:",
-        reply_markup=await main_menu(session, account, settings),
-    )
+    text = f"👋 <b>{escape(call.from_user.full_name)}</b>, выберите действие:"
+    markup = await main_menu(session, account, settings)
+    try:
+        await call.message.edit_text(text, reply_markup=markup)
+    except TelegramBadRequest:
+        await call.message.answer(text, reply_markup=markup)
 
 
 @router.callback_query(F.data == "cancel_fsm")
